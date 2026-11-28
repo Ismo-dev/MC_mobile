@@ -43,7 +43,9 @@ class ProgressiveChoice<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final unique = options.length == 1;
-    final choisi = selected != null && options.contains(selected) ? selected : null;
+    final choisi = selected != null && options.contains(selected)
+        ? selected
+        : null;
     final visibles = choisi == null ? options : <T>[choisi];
     final reduit = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
     final duree = reduit ? Duration.zero : _duree;
@@ -56,11 +58,23 @@ class ProgressiveChoice<T> extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (unique && singleNote != null) ...[
-            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Icon(Icons.info_outline, size: 18, color: AppColors.muted),
-              const SizedBox(width: 8),
-              Expanded(child: Text(singleNote!, style: text.bodySmall?.copyWith(color: AppColors.muted))),
-            ]),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(
+                  Icons.info_outline,
+                  size: 18,
+                  color: AppColors.muted,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    singleNote!,
+                    style: text.bodySmall?.copyWith(color: AppColors.muted),
+                  ),
+                ),
+              ],
+            ),
             const SizedBox(height: 10),
           ],
           for (final (i, o) in visibles.indexed) ...[
@@ -85,7 +99,10 @@ class ProgressiveChoice<T> extends StatelessWidget {
             transitionBuilder: (child, anim) => FadeTransition(
               opacity: anim,
               child: SlideTransition(
-                position: Tween(begin: const Offset(0, .08), end: Offset.zero).animate(anim),
+                position: Tween(
+                  begin: const Offset(0, .08),
+                  end: Offset.zero,
+                ).animate(anim),
                 child: child,
               ),
             ),
@@ -116,7 +133,12 @@ class ProgressiveChoice<T> extends StatelessWidget {
 
 /// Apparition en fondu + glissement, décalée selon la position dans la liste.
 class _Entree extends StatelessWidget {
-  const _Entree({super.key, required this.index, required this.duree, required this.child});
+  const _Entree({
+    super.key,
+    required this.index,
+    required this.duree,
+    required this.child,
+  });
   final int index;
   final Duration duree;
   final Widget child;
@@ -127,7 +149,11 @@ class _Entree extends StatelessWidget {
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
       duration: duree + Duration(milliseconds: 70 * index),
-      curve: Interval((70 * index) / (duree.inMilliseconds + 70 * index), 1, curve: Curves.easeOutCubic),
+      curve: Interval(
+        (70 * index) / (duree.inMilliseconds + 70 * index),
+        1,
+        curve: Curves.easeOutCubic,
+      ),
       builder: (context, t, c) => Opacity(
         opacity: t,
         child: Transform.translate(offset: Offset(0, 14 * (1 - t)), child: c),

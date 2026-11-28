@@ -1,4 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:mlc_mobile/core/widgets/app_button.dart';
+import 'package:mlc_mobile/core/widgets/app_icons.dart';
+import 'package:mlc_mobile/core/widgets/app_switch_tile.dart';
+import 'package:mlc_mobile/core/widgets/app_text_field.dart';
+import 'package:mlc_mobile/core/widgets/choice_sheet_field.dart';
+import 'package:mlc_mobile/core/widgets/field_label.dart';
+import 'package:mlc_mobile/core/widgets/form_scaffold.dart';
+import 'package:mlc_mobile/core/widgets/section_header.dart';
+import 'package:mlc_mobile/app/theme/app_tokens.dart';
+import 'package:mlc_mobile/core/widgets/app_page.dart';
+import 'package:mlc_mobile/core/widgets/reveal.dart';
+import 'package:mlc_mobile/core/widgets/status_badge.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mlc_mobile/app/theme/app_colors.dart';
@@ -14,64 +26,106 @@ class AdminTestsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tests = ref.watch(adminTestsProvider);
-    return Scaffold(
-      appBar: AppBar(title: const Text('Tests numériques')),
-      body: tests.when(
-        loading: () => const LoadingView(),
-        error: (error, _) => ErrorView(
-          error: error,
-          onRetry: () => ref.invalidate(adminTestsProvider),
-        ),
-        data: (items) => RefreshIndicator(
-          onRefresh: () => ref.refresh(adminTestsProvider.future),
-          child: items.isEmpty
-              ? const EmptyView(message: 'Aucun test numérique.')
-              : ListView.separated(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: items.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 10),
-                  itemBuilder: (context, index) {
-                    final test = items[index];
-                    return AppCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
+    final items = ref.watch(adminTestsProvider);
+    final text = Theme.of(context).textTheme;
+    return AppPage(
+      eyebrow: 'Administration',
+      title: 'Tests numériques',
+      subtitle: 'Banque de QCM par compétence',
+      onRefresh: () => ref.refresh(adminTestsProvider.future),
+      slivers: [
+        ...items.when(
+          loading: () => [const SliverToBoxAdapter(child: SkeletonCard())],
+          error: (error, _) => [
+            SliverToBoxAdapter(
+              child: ErrorView(
+                error: error,
+                onRetry: () => ref.invalidate(adminTestsProvider),
+              ),
+            ),
+          ],
+          data: (list) => list.isEmpty
+              ? [
+                  const SliverToBoxAdapter(
+                    child: EmptyView(message: 'Aucun test numérique.'),
+                  ),
+                ]
+              : [
+                  SliverList.separated(
+                    itemCount: list.length,
+                    separatorBuilder: (_, _) =>
+                        const SizedBox(height: AppSpace.sm),
+                    itemBuilder: (context, index) {
+                      final test = list[index];
+                      return Reveal(
+                        index: index,
+                        child: AppCard(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Icon(
-                                Icons.quiz_outlined,
-                                color: AppColors.green,
+                              Container(
+                                width: 44,
+                                height: 44,
+                                decoration: BoxDecoration(
+                                  color: AppColors.mist,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Icon(
+                                  Icons.quiz_outlined,
+                                  color: AppColors.green,
+                                  size: 22,
+                                ),
                               ),
-                              const SizedBox(width: 10),
+                              const SizedBox(width: AppSpace.sm),
                               Expanded(
-                                child: Text(
-                                  test.title,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      test.title,
+                                      style: text.titleSmall?.copyWith(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      '${test.questions.length} questions',
+                                      style: text.bodySmall?.copyWith(
+                                        color: AppColors.muted,
+                                      ),
+                                    ),
+                                    if (test.description.isNotEmpty) ...[
+                                      const SizedBox(height: AppSpace.xxs),
+                                      Text(
+                                        test.description,
+                                        maxLines: 3,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: text.bodyMedium,
+                                      ),
+                                    ],
+                                    const SizedBox(height: AppSpace.xs),
+                                    StatusBadge(
+                                      label: test.status == 'PUBLIQUE'
+                                          ? 'Publié'
+                                          : 'Brouillon',
+                                      tone: test.status == 'PUBLIQUE'
+                                          ? BadgeTone.success
+                                          : BadgeTone.neutral,
+                                    ),
+                                  ],
                                 ),
                               ),
                             ],
                           ),
-                          Text(
-                            '${test.questions.length} questions · ${test.status == 'PUBLIQUE' ? 'Publié' : 'Brouillon'}',
-                            style: const TextStyle(color: AppColors.muted),
-                          ),
-                          if (test.description.isNotEmpty) ...[
-                            const SizedBox(height: 6),
-                            Text(test.description),
-                          ],
-                        ],
-                      ),
-                    );
-                  },
-                ),
+                        ),
+                      );
+                    },
+                  ),
+                ],
         ),
-      ),
+      ],
     );
   }
-
 }
 
 class AdminTestEditorScreen extends ConsumerStatefulWidget {
@@ -176,204 +230,177 @@ class _AdminTestEditorScreenState extends ConsumerState<AdminTestEditorScreen> {
   @override
   Widget build(BuildContext context) {
     final competences = ref.watch(adminCompetencesProvider);
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.test == null ? 'Créer un test' : 'Modifier le test'),
-      ),
-      body: competences.when(
-        loading: () => const LoadingView(),
-        error: (error, _) => ErrorView(
-          error: error,
-          onRetry: () => ref.invalidate(adminCompetencesProvider),
+    final options = competences.value ?? const <AdminCompetence>[];
+    final choisie = options.where((c) => c.id == _competenceId).firstOrNull;
+    final text = Theme.of(context).textTheme;
+    return FormScaffold(
+      title: widget.test == null ? 'Créer un test' : 'Modifier le test',
+      subtitle: 'QCM en ligne lié à une compétence',
+      formKey: _formKey,
+      submitLabel: 'Enregistrer le test',
+      isLoading: _saving,
+      onSubmit: _save,
+      children: [
+        ChoiceSheetField<AdminCompetence>(
+          label: 'Compétence',
+          options: options,
+          labelOf: (c) => c.name,
+          selected: choisie,
+          isLoading: competences.isLoading,
+          enabled: !_saving,
+          errorText: competences.hasError
+              ? 'Liste indisponible. Réessayez plus tard.'
+              : null,
+          onChanged: (c) => setState(() => _competenceId = c.id),
         ),
-        data: (options) => Form(
-          key: _formKey,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-            children: [
-              AppCard(
-                child: Column(
-                  children: [
-                    DropdownButtonFormField<String>(
-                      initialValue: options.any((item) => item.id == _competenceId)
-                          ? _competenceId
-                          : null,
-                      decoration: const InputDecoration(
-                        labelText: 'Compétence',
-                        prefixIcon: Icon(Icons.workspace_premium_outlined),
-                      ),
-                      items: [
-                        for (final option in options)
-                          DropdownMenuItem(
-                            value: option.id,
-                            child: Text(option.name),
-                          ),
-                      ],
-                      onChanged: _saving
-                          ? null
-                          : (value) => setState(() => _competenceId = value),
-                      validator: (value) =>
-                          value == null ? 'Choisissez une compétence.' : null,
-                    ),
-                    const SizedBox(height: 14),
-                    TextFormField(
-                      controller: _title,
-                      decoration: const InputDecoration(labelText: 'Titre'),
-                      textCapitalization: TextCapitalization.sentences,
-                      validator: (value) => value == null || value.trim().isEmpty
-                          ? 'Le titre est obligatoire.'
-                          : null,
-                    ),
-                    const SizedBox(height: 14),
-                    TextFormField(
-                      controller: _description,
-                      decoration: const InputDecoration(
-                        labelText: 'Description',
-                        alignLabelWithHint: true,
-                      ),
-                      minLines: 3,
-                      maxLines: 5,
-                    ),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Publier immédiatement'),
-                      value: _active,
-                      onChanged: _saving
-                          ? null
-                          : (value) => setState(() => _active = value),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 20),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Questions QCM',
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                  ),
-                  TextButton.icon(
-                    onPressed: _saving
-                        ? null
-                        : () => setState(() => _questions.add(_QuestionDraft())),
-                    icon: const Icon(Icons.add),
-                    label: const Text('Ajouter'),
-                  ),
-                ],
-              ),
-              const Text(
-                'Chaque question accepte plusieurs bonnes réponses.',
-                style: TextStyle(color: AppColors.muted),
-              ),
-              const SizedBox(height: 10),
-              for (var i = 0; i < _questions.length; i++)
-                _questionCard(i),
-              const SizedBox(height: 12),
-              FilledButton.icon(
-                onPressed: _saving ? null : _save,
-                icon: _saving
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.save_outlined),
-                label: Text(_saving ? 'Enregistrement…' : 'Enregistrer le test'),
-              ),
-            ],
-          ),
+        AppTextField(
+          label: 'Titre',
+          controller: _title,
+          enabled: !_saving,
+          textCapitalization: TextCapitalization.sentences,
+          validator: (value) => value == null || value.trim().isEmpty
+              ? 'Le titre est obligatoire.'
+              : null,
         ),
-      ),
+        AppTextField(
+          label: 'Description (facultatif)',
+          controller: _description,
+          enabled: !_saving,
+          maxLines: 4,
+          textCapitalization: TextCapitalization.sentences,
+        ),
+        AppSwitchTile(
+          title: 'Publier immédiatement',
+          subtitle: 'Les citoyens le voient dans « Tests en ligne ».',
+          value: _active,
+          onChanged: _saving
+              ? null
+              : (value) => setState(() => _active = value),
+        ),
+        SectionHeader(
+          title: 'Questions (${_questions.length})',
+          actionLabel: 'Ajouter',
+          onAction: _saving
+              ? null
+              : () => setState(() => _questions.add(_QuestionDraft())),
+        ),
+        Text(
+          'Cochez les bonnes réponses : une question peut en avoir plusieurs.',
+          style: text.bodySmall?.copyWith(color: AppColors.muted),
+        ),
+        for (var i = 0; i < _questions.length; i++) _questionCard(i),
+      ],
     );
   }
 
   Widget _questionCard(int index) {
     final question = _questions[index];
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: AppCard(
-        child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    final text = Theme.of(context).textTheme;
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Expanded(
+              Container(
+                width: 32,
+                height: 32,
+                alignment: Alignment.center,
+                decoration: const BoxDecoration(
+                  color: AppColors.greenSoft,
+                  shape: BoxShape.circle,
+                ),
                 child: Text(
-                  'Question ${index + 1}',
-                  style: const TextStyle(
-                    color: AppColors.green,
-                    fontWeight: FontWeight.w700,
-                  ),
+                  '${index + 1}',
+                  style: text.labelLarge?.copyWith(color: AppColors.green),
                 ),
               ),
+              const SizedBox(width: AppSpace.sm),
+              Expanded(
+                child: Text('Question ${index + 1}', style: text.titleSmall),
+              ),
               if (_questions.length > 1)
-                IconButton(
+                RoundIconButton(
+                  icon: AppIcons.delete,
                   tooltip: 'Supprimer la question',
                   onPressed: _saving
                       ? null
-                      : () => setState(() {
-                          _questions.removeAt(index).dispose();
-                        }),
-                  icon: const Icon(Icons.delete_outline, color: AppColors.error),
+                      : () => setState(
+                          () => _questions.removeAt(index).dispose(),
+                        ),
                 ),
             ],
           ),
-          TextFormField(
+          const SizedBox(height: AppSpace.sm),
+          AppTextField(
+            label: 'Énoncé',
             controller: question.text,
-            decoration: const InputDecoration(labelText: 'Énoncé'),
-            minLines: 2,
-            maxLines: 4,
+            enabled: !_saving,
+            maxLines: 3,
+            textCapitalization: TextCapitalization.sentences,
             validator: (value) => value == null || value.trim().isEmpty
                 ? 'Saisissez l’énoncé.'
                 : null,
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpace.sm),
+          const FieldLabel('Propositions'),
           for (var i = 0; i < question.answers.length; i++)
-            Row(
-              children: [
-                Checkbox(
-                  value: question.answers[i].correct,
-                  onChanged: _saving
-                      ? null
-                      : (value) => setState(
-                          () => question.answers[i].correct = value ?? false,
-                        ),
-                ),
-                Expanded(
-                  child: TextFormField(
-                    controller: question.answers[i].text,
-                    decoration: InputDecoration(
-                      labelText: 'Proposition ${i + 1}',
-                      isDense: true,
-                    ),
-                    validator: (value) => value == null || value.trim().isEmpty
-                        ? 'Renseignez la proposition.'
-                        : null,
-                  ),
-                ),
-                if (question.answers.length > 2)
-                  IconButton(
-                    tooltip: 'Supprimer la proposition',
-                    onPressed: _saving
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpace.xs),
+              child: Row(
+                children: [
+                  Checkbox(
+                    value: question.answers[i].correct,
+                    onChanged: _saving
                         ? null
-                        : () => setState(
-                            () => question.answers.removeAt(i).dispose(),
+                        : (value) => setState(
+                            () => question.answers[i].correct = value ?? false,
                           ),
-                    icon: const Icon(Icons.close),
                   ),
-              ],
+                  Expanded(
+                    child: TextFormField(
+                      controller: question.answers[i].text,
+                      enabled: !_saving,
+                      decoration: InputDecoration(
+                        hintText: 'Proposition ${i + 1}',
+                        isDense: true,
+                      ),
+                      validator: (value) =>
+                          value == null || value.trim().isEmpty
+                          ? 'Renseignez la proposition.'
+                          : null,
+                    ),
+                  ),
+                  if (question.answers.length > 2)
+                    IconButton(
+                      tooltip: 'Supprimer la proposition',
+                      onPressed: _saving
+                          ? null
+                          : () => setState(
+                              () => question.answers.removeAt(i).dispose(),
+                            ),
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        color: AppColors.muted,
+                      ),
+                    ),
+                ],
+              ),
             ),
-          TextButton.icon(
-            onPressed: _saving
-                ? null
-                : () => setState(() => question.answers.add(_AnswerDraft())),
-            icon: const Icon(Icons.add),
-            label: const Text('Ajouter une proposition'),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: AppButton(
+              label: 'Ajouter une proposition',
+              icon: Icons.add_rounded,
+              variant: AppButtonVariant.ghost,
+              dense: true,
+              expand: false,
+              onPressed: _saving
+                  ? null
+                  : () => setState(() => question.answers.add(_AnswerDraft())),
+            ),
           ),
         ],
-        ),
       ),
     );
   }

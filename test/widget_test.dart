@@ -16,6 +16,6 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Bienvenue'), findsOneWidget);
+    expect(find.text('Bon retour'), findsOneWidget);
   });
 }

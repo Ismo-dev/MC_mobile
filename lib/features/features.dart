@@ -1,3 +1,4 @@
+export 'auth/presentation/activation_screen.dart';
 export 'auth/presentation/forgot_password_screen.dart';
 export 'auth/presentation/login_screen.dart';
 export 'auth/presentation/register_screen.dart';
@@ -61,3 +62,12 @@ export 'centre_admin/presentation/centre_admin_evaluateurs_screen.dart';
 export 'evaluateur/presentation/evaluateur_providers.dart';
 export 'parcours_validation/presentation/parcours_validation_screen.dart';
 export 'auth/presentation/verify_otp_screen.dart';
+export 'agent/presentation/agent_home_screen.dart';
+export 'agent/presentation/inscription_assistee_screen.dart';
+export 'organisation/presentation/besoin_detail_screen.dart';
+export 'organisation/presentation/besoin_form_screen.dart';
+export 'organisation/presentation/besoins_screen.dart';
+export 'organisation/presentation/organisation_documents_screen.dart';
+export 'organisation/presentation/organisation_home_screen.dart';
+export 'organisation/presentation/organisation_profil_form_screen.dart';
+export 'organisation/presentation/organisation_profil_screen.dart';

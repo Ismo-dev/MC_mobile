@@ -87,15 +87,16 @@ class MockOpportuniteRepository implements OpportuniteRepository {
     simulateError = false;
   }
 
-  Opportunite _avecCandidature(Opportunite o) =>
-      _candidatures.contains(o.id) ? o.copyWith(dejaPostule: true, statutCandidature: 'ENVOYEE') : o;
+  Opportunite _avecCandidature(Opportunite o) => _candidatures.contains(o.id)
+      ? o.copyWith(dejaPostule: true, statutCandidature: 'ENVOYEE')
+      : o;
 
   static int _rang(Opportunite o) => switch (o.proximite) {
-        Proximite.commune => 0,
-        Proximite.region => 1,
-        Proximite.nationale => 2,
-        _ => 3,
-      };
+    Proximite.commune => 0,
+    Proximite.region => 1,
+    Proximite.nationale => 2,
+    _ => 3,
+  };
 
   Future<void> _wait() async {
     await Future<void>.delayed(const Duration(milliseconds: 420));
@@ -141,10 +142,12 @@ class MockOpportuniteRepository implements OpportuniteRepository {
   Future<Opportunite> get(String id) async {
     await _wait();
     if (id == 'network-error') throw const NetworkFailure();
-    return _avecCandidature(_items.firstWhere(
-      (e) => e.id == id && e.isVisible && e.type != OpportuniteType.insertion,
-      orElse: () => throw const NotFoundFailure(),
-    ));
+    return _avecCandidature(
+      _items.firstWhere(
+        (e) => e.id == id && e.isVisible && e.type != OpportuniteType.insertion,
+        orElse: () => throw const NotFoundFailure(),
+      ),
+    );
   }
 
   @override

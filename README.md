@@ -34,6 +34,26 @@ adb reverse tcp:8080 tcp:8080
 flutter run --dart-define-from-file=config/telephone-adb.json
 ```
 
+### Vrai téléphone en Wi-Fi, avec l'adresse IP du PC
+
+Le téléphone et le PC sont sur le même réseau Wi-Fi ; le backend tourne sur le PC (port 8080).
+
+```
+# Adresse IP du PC (Linux) :
+ip -4 -o addr show scope global | awk '{print $4}'
+
+# Téléphone associé en débogage sans fil (voir étape 1), puis :
+flutter run --dart-define=ip=172.16.3.110
+# backend sur un autre port :
+flutter run --dart-define=ip=172.16.3.110 --dart-define=port=8081
+```
+
+L'app appelle alors `http://<ip>:<port>`. Si rien ne répond, vérifier depuis le navigateur du téléphone que
+`http://<ip>:8080/api/v1/regions` s'affiche (sinon : pare-feu du PC, ou Wi-Fi isolant les appareils).
+Le HTTP en clair n'est autorisé qu'en debug et profile (Android) et sur le réseau local (iOS) ; une version release exige HTTPS.
+
+Priorité : `API_BASE_URL` (fichiers `config/*.json`) > `ip` > valeur par défaut (10.0.2.2 sur Android, localhost ailleurs).
+
 Autres cibles : émulateur Android `config/emulateur.json` (10.0.2.2), navigateur `config/navigateur.json`.
 Après une mise à jour des dépendances : `flutter pub get`.
 

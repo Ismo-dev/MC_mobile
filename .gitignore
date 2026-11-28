@@ -70,4 +70,32 @@ app.*.map.json
 *.pyc
 *.swp
 .widget_preview/
-migrate_working_dir/scripts/.dernier-telephone.txt
+migrate_working_dir/
+scripts/.dernier-telephone.txt
+
+# ==========================================
+# Sécurité : secrets et signature
+# ==========================================
+# Variables d'environnement et dart-define privés
+.env
+.env.*
+!.env.example
+config/*.local.json
+# Signature Android (keystore et mots de passe)
+android/key.properties
+**/android/key.properties
+*.jks
+*.keystore
+# Signature iOS (certificats, profils)
+*.p12
+*.cer
+*.mobileprovision
+*.pem
+*.key
+# Firebase et services Google (clés d'API)
+google-services.json
+GoogleService-Info.plist
+lib/firebase_options.dart
+# Fichiers générés par Flutter (chemins de la machine)
+**/ios/Flutter/ephemeral/
+**/android/app/.cxx/

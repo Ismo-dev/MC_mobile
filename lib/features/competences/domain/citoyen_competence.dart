@@ -7,19 +7,78 @@ enum Niveau {
 
   const Niveau(this.label);
   final String label;
-  static Niveau fromApi(String v) =>
-      Niveau.values.firstWhere((e) => e.name.toUpperCase() == v.toUpperCase(), orElse: () => Niveau.debutant);
+  static Niveau fromApi(String v) => Niveau.values.firstWhere(
+    (e) => e.name.toUpperCase() == v.toUpperCase(),
+    orElse: () => Niveau.debutant,
+  );
 }
 
+/// États stricts d'une compétence (cahier des charges v2.0, §4.2) :
+/// non vérifiée → en cours → testée (QCM) ou validée (preuve, cohorte, évaluateur) → rejetée ou à revalider.
 enum EtatCompetence {
-  declaree('Déclarée'),
-  attestee('Preuve reçue'),
-  validee('Validée');
+  nonVerifiee(
+    'NON_VERIFIEE',
+    'Non vérifiée',
+    'Déclarée, aucune vérification engagée.',
+  ),
+  enCours(
+    'EN_COURS',
+    'En cours',
+    'Une preuve a été déposée ou une évaluation est demandée.',
+  ),
+  testee(
+    'TESTEE',
+    'Testée',
+    'Test numérique réussi : badge « Compétence testée ».',
+  ),
+  validee(
+    'VALIDEE',
+    'Validée',
+    'Validée par une preuve, une cohorte certifiée ou un évaluateur.',
+  ),
+  rejetee(
+    'REJETEE',
+    'Rejetée',
+    'La vérification n’a pas abouti ; vous pouvez réessayer.',
+  ),
+  aRevalider(
+    'A_REVALIDER',
+    'À revalider',
+    'La validation est arrivée à échéance.',
+  );
 
-  const EtatCompetence(this.label);
+  const EtatCompetence(this.apiCode, this.label, this.description);
+  final String apiCode;
   final String label;
-  static EtatCompetence fromApi(String v) =>
-      EtatCompetence.values.firstWhere((e) => e.name.toUpperCase() == v.toUpperCase(), orElse: () => EtatCompetence.declaree);
+  final String description;
+
+  /// Vérifiée par le système (test réussi) ou par un humain (validation).
+  bool get estVerifiee => this == testee || this == validee;
+
+  /// Une demande de validation reste possible.
+  bool get peutDemanderValidation => this != validee && this != enCours;
+
+  /// Avancement affiché sur la carte de la compétence (0 à 1).
+  double get progression => switch (this) {
+    nonVerifiee => .2,
+    enCours => .5,
+    testee => .75,
+    validee => 1,
+    rejetee => .35,
+    aRevalider => .6,
+  };
+
+  static EtatCompetence fromApi(String v) {
+    final code = v.toUpperCase();
+    for (final e in values) {
+      if (e.apiCode == code) return e;
+    }
+    // Anciens libellés du serveur.
+    return switch (code) {
+      'ATTESTEE' => enCours,
+      _ => nonVerifiee,
+    };
+  }
 }
 
 /// Secteur dans lequel le citoyen a acquis la compétence : il fixe les preuves acceptées.
@@ -42,28 +101,30 @@ enum Parcours {
 
   /// Preuves que le citoyen peut joindre pour ce parcours.
   List<PreuveType> get preuves => switch (this) {
-        Parcours.formel => const [
-            PreuveType.diplome,
-            PreuveType.certificat,
-            PreuveType.attestation,
-            PreuveType.attestationStage,
-          ],
-        Parcours.informel => const [PreuveType.certificatCentre],
-      };
+    Parcours.formel => const [
+      PreuveType.diplome,
+      PreuveType.certificat,
+      PreuveType.attestation,
+      PreuveType.attestationStage,
+    ],
+    Parcours.informel => const [PreuveType.certificatCentre],
+  };
 
   /// Liste renvoyée par le serveur (ex. ["FORMEL"]). Absente ou vide : les deux secteurs.
   static List<Parcours> listFromApi(Object? v) {
     if (v is! List) return Parcours.values;
     final l = [for (final e in v) ?fromApi(e?.toString())];
-    return l.isEmpty ? Parcours.values : List.unmodifiable(Parcours.values.where(l.contains));
+    return l.isEmpty
+        ? Parcours.values
+        : List.unmodifiable(Parcours.values.where(l.contains));
   }
 
   /// Phrase qui explique pourquoi un seul secteur est possible.
   static String? noteUnique(List<Parcours> possibles) => possibles.length != 1
       ? null
       : possibles.first == Parcours.formel
-          ? "Cette compétence s'acquiert par une formation : seul le secteur formel est possible."
-          : "Cette compétence s'acquiert sur le terrain : seul le secteur informel est possible.";
+      ? "Cette compétence s'acquiert par une formation : seul le secteur formel est possible."
+      : "Cette compétence s'acquiert sur le terrain : seul le secteur informel est possible.";
 
   static Parcours? fromApi(String? v) {
     for (final p in Parcours.values) {
@@ -106,22 +167,30 @@ class CitoyenCompetence {
 
   /// Types de preuve que le citoyen peut joindre à cette compétence.
   List<PreuveType> get preuvesAcceptees =>
-      (parcours ?? (parcoursPossibles.length == 1 ? parcoursPossibles.first : null))?.preuves ?? PreuveType.addable;
+      (parcours ??
+              (parcoursPossibles.length == 1 ? parcoursPossibles.first : null))
+          ?.preuves ??
+      PreuveType.addable;
 
-  CitoyenCompetence copyWith({EtatCompetence? etat, Parcours? parcours, int? nombrePreuves}) => CitoyenCompetence(
-        id: id,
-        competenceId: competenceId,
-        competenceNom: competenceNom,
-        secteurNom: secteurNom,
-        niveau: niveau,
-        etat: etat ?? this.etat,
-        dateDeclaration: dateDeclaration,
-        parcours: parcours ?? this.parcours,
-        nombrePreuves: nombrePreuves ?? this.nombrePreuves,
-        parcoursPossibles: parcoursPossibles,
-      );
+  CitoyenCompetence copyWith({
+    EtatCompetence? etat,
+    Parcours? parcours,
+    int? nombrePreuves,
+  }) => CitoyenCompetence(
+    id: id,
+    competenceId: competenceId,
+    competenceNom: competenceNom,
+    secteurNom: secteurNom,
+    niveau: niveau,
+    etat: etat ?? this.etat,
+    dateDeclaration: dateDeclaration,
+    parcours: parcours ?? this.parcours,
+    nombrePreuves: nombrePreuves ?? this.nombrePreuves,
+    parcoursPossibles: parcoursPossibles,
+  );
 
-  factory CitoyenCompetence.fromJson(Map<String, dynamic> j) => CitoyenCompetence(
+  factory CitoyenCompetence.fromJson(Map<String, dynamic> j) =>
+      CitoyenCompetence(
         id: j['id'] as String,
         competenceId: j['competenceId'] as String,
         competenceNom: j['competenceNom'] as String,

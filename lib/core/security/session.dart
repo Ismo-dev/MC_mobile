@@ -2,7 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mlc_mobile/core/security/jwt_utils.dart';
 import 'package:mlc_mobile/core/storage/token_storage.dart';
 
-final tokenStorageProvider = Provider<TokenStorage>((ref) => SecureTokenStorage());
+final tokenStorageProvider = Provider<TokenStorage>(
+  (ref) => SecureTokenStorage(),
+);
 
 enum SessionStatus { unknown, authenticated, unauthenticated }
 
@@ -35,4 +37,6 @@ class SessionNotifier extends Notifier<SessionStatus> {
   }
 }
 
-final sessionProvider = NotifierProvider<SessionNotifier, SessionStatus>(SessionNotifier.new);
+final sessionProvider = NotifierProvider<SessionNotifier, SessionStatus>(
+  SessionNotifier.new,
+);

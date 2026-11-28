@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mlc_mobile/core/widgets/app_page.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mlc_mobile/app/theme/app_colors.dart';
@@ -17,11 +18,14 @@ class ValidationsHistoryScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final revision = ref.watch(validationsRevisionProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Historique')),
+      appBar: AppBar(),
       body: PaginatedListView<Validation>(
+        header: const PageHeading(title: 'Historique'),
         key: ValueKey(revision),
         emptyMessage: "Aucun historique pour l'instant.",
-        fetchPage: (page, size) => ref.read(validationRepositoryProvider).listMine(page: page, size: size),
+        fetchPage: (page, size) => ref
+            .read(validationRepositoryProvider)
+            .listMine(page: page, size: size),
         itemBuilder: (_, v) => _HistoryEntry(validation: v),
       ),
     );
@@ -40,24 +44,35 @@ class _HistoryEntry extends StatelessWidget {
     return AppCard(
       accentColor: validationAccentColor(v.statut),
       onTap: () => context.push('/validations/${v.id}'),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(v.competenceNom, style: text.titleSmall),
-              Text(v.type.label, style: muted),
-            ]),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(v.competenceNom, style: text.titleSmall),
+                    Text(v.type.label, style: muted),
+                  ],
+                ),
+              ),
+              ValidationStatusBadge(v.statut),
+            ],
           ),
-          ValidationStatusBadge(v.statut),
-        ]),
-        const SizedBox(height: 10),
-        Text('Demande envoyée le ${formatDateFr(v.dateDemande)}', style: text.bodySmall),
-        if (v.dateDecision != null)
+          const SizedBox(height: 10),
           Text(
-            '${v.statut.label} le ${formatDateFr(v.dateDecision!)}${v.validateurLabel != null ? ' par ${v.validateurLabel}' : ''}',
+            'Demande envoyée le ${formatDateFr(v.dateDemande)}',
             style: text.bodySmall,
           ),
-      ]),
+          if (v.dateDecision != null)
+            Text(
+              '${v.statut.label} le ${formatDateFr(v.dateDecision!)}${v.validateurLabel != null ? ' par ${v.validateurLabel}' : ''}',
+              style: text.bodySmall,
+            ),
+        ],
+      ),
     );
   }
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mlc_mobile/core/widgets/app_page.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mlc_mobile/core/widgets/app_icons.dart';
@@ -16,19 +17,27 @@ class ExperiencesListScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final revision = ref.watch(experiencesRevisionProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Mes expériences')),
+      appBar: AppBar(),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => context.push('/experiences/nouvelle'),
         icon: const Icon(AppIcons.add),
         label: const Text('Ajouter'),
       ),
       body: PaginatedListView<Experience>(
-        key: ValueKey(revision), // nouvelle clé après une modification : la liste se recharge
+        header: const PageHeading(
+          title: 'Mes expériences',
+          subtitle: 'Emplois, stages et apprentissages : ils appuient vos compétences.',
+        ),
+        key: ValueKey(
+          revision,
+        ), // nouvelle clé après une modification : la liste se recharge
         emptyMessage: "Aucune expérience pour l'instant.\nAjoutez votre parcours : emplois, apprentissages, reconversions.",
-        fetchPage: (page, size) => ref.read(experienceRepositoryProvider).list(page: page, size: size),
+        fetchPage: (page, size) =>
+            ref.read(experienceRepositoryProvider).list(page: page, size: size),
         itemBuilder: (_, e) => ExperienceTile(
           titre: e.titre,
           entreprise: e.entreprise,
+          annee: e.dateDebut.year,
           periodLabel: experiencePeriodLabel(e),
           enCours: e.enCours,
           reconversion: e.reconversion,

@@ -48,7 +48,7 @@ void main() {
     final created = await const MockCompetencesRepository()
         .add(competenceId: 'c-4', niveau: Niveau.intermediaire, parcours: Parcours.formel);
     expect(created.parcours, Parcours.formel);
-    expect(created.etat, EtatCompetence.declaree);
+    expect(created.etat, EtatCompetence.nonVerifiee);
   });
 
   test('informel sans certificat : demande de test au centre sans preuve', () async {

@@ -51,23 +51,29 @@ class NotificationsController extends AsyncNotifier<void> {
 
   /// Marque une notification comme lue et rafraîchit l'état
   Future<bool> markAsRead(String id) async {
+    // Tout ce qui sert après l'appel est lu avant : le contrôleur (autoDispose) peut être
+    // libéré pendant l'attente si l'écran qui l'a lancé se ferme.
+    final repository = ref.read(notificationRepositoryProvider);
+    final revision = ref.read(notificationsRevisionProvider.notifier);
     state = const AsyncLoading();
-    state = await AsyncValue.guard(() async {
-      await ref.read(notificationRepositoryProvider).markRead(id);
-    });
-    if (state.hasError) return false;
-    ref.read(notificationsRevisionProvider.notifier).state++;
+    final result = await AsyncValue.guard(() => repository.markRead(id));
+    if (ref.mounted) state = result;
+    if (result.hasError) return false;
+    revision.state++;
     return true;
   }
 
   /// Marque toutes les notifications comme lues
   Future<bool> markAllAsRead() async {
+    // Tout ce qui sert après l'appel est lu avant : le contrôleur (autoDispose) peut être
+    // libéré pendant l'attente si l'écran qui l'a lancé se ferme.
+    final repository = ref.read(notificationRepositoryProvider);
+    final revision = ref.read(notificationsRevisionProvider.notifier);
     state = const AsyncLoading();
-    state = await AsyncValue.guard(() async {
-      await ref.read(notificationRepositoryProvider).markAllRead();
-    });
-    if (state.hasError) return false;
-    ref.read(notificationsRevisionProvider.notifier).state++;
+    final result = await AsyncValue.guard(() => repository.markAllRead());
+    if (ref.mounted) state = result;
+    if (result.hasError) return false;
+    revision.state++;
     return true;
   }
 }

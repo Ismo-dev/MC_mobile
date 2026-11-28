@@ -3,171 +3,244 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mlc_mobile/app/router/routes.dart';
 import 'package:mlc_mobile/app/theme/app_colors.dart';
+import 'package:mlc_mobile/app/theme/app_tokens.dart';
 import 'package:mlc_mobile/core/errors/app_failure.dart';
+import 'package:mlc_mobile/core/media/secure_image.dart';
+import 'package:mlc_mobile/core/widgets/app_avatar.dart';
+import 'package:mlc_mobile/core/widgets/app_button.dart';
+import 'package:mlc_mobile/core/widgets/app_card.dart';
 import 'package:mlc_mobile/core/widgets/app_dialogs.dart';
 import 'package:mlc_mobile/core/widgets/app_icons.dart';
+import 'package:mlc_mobile/core/widgets/app_list_tile.dart';
+import 'package:mlc_mobile/core/widgets/app_page.dart';
 import 'package:mlc_mobile/features/admin/presentation/admin_providers.dart';
 import 'package:mlc_mobile/features/auth/presentation/auth_providers.dart';
 import 'package:mlc_mobile/features/evaluateur/presentation/evaluateur_providers.dart';
+import 'package:mlc_mobile/features/passport/presentation/passport_providers.dart';
 
+/// Onglet « Plus » : le compte, les espaces selon le rôle, les réglages de l'application.
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
+
+  static String _libelleRole(String? role) => switch (role) {
+    'ORGANISATION' => 'Organisation',
+    'ADMIN' => 'Administration',
+    'SUPER_ADMIN' => 'Super administration',
+    'CENTRE_ADMIN' => 'Administration de centre',
+    'AGENT_TERRAIN' => 'Agent de terrain',
+    _ => 'Citoyen',
+  };
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final role = ref.watch(currentRoleProvider).value;
+    final citoyen = role == null || role == 'CITOYEN';
     final isAdmin = role == 'ADMIN' || role == 'SUPER_ADMIN';
     final isCentreAdmin = role == 'CENTRE_ADMIN';
-    final isEvaluator = ref.watch(evaluatorCentresProvider).value?.isNotEmpty == true;
+    final isOrganisation = role == 'ORGANISATION';
+    final isAgent = role == 'AGENT_TERRAIN';
+    final isEvaluator =
+        ref.watch(evaluatorCentresProvider).value?.isNotEmpty == true;
+    final profil = citoyen ? ref.watch(passportProvider).asData?.value : null;
+    final text = Theme.of(context).textTheme;
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Paramètres')),
-      body: LayoutBuilder(
-        builder: (context, _) => SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 640),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+    return AppPage(
+      title: 'Plus',
+      showBack: false,
+      slivers: [
+        SliverBody(
+          spacing: AppSpace.lg,
+          children: [
+            if (citoyen)
+              AppCard(
+                onTap: () => context.go('/passeport'),
+                child: Row(
+                  children: [
+                    AppAvatar(
+                      name: profil?.nomComplet ?? '',
+                      image: imageDepuisUrl(ref, profil?.photoUrl),
+                      size: 52,
+                    ),
+                    const SizedBox(width: AppSpace.sm),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            profil?.nomComplet ?? 'Mon passeport',
+                            style: text.titleMedium,
+                          ),
+                          Text(
+                            profil == null
+                                ? _libelleRole(role)
+                                : 'N° ${profil.codePasseport}',
+                            style: text.labelMedium?.copyWith(
+                              color: AppColors.goldDeep,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(AppIcons.chevron, color: AppColors.muted),
+                  ],
+                ),
+              )
+            else
+              Text(
+                _libelleRole(role),
+                style: text.titleMedium?.copyWith(color: AppColors.muted),
+              ),
+            AppListGroup(
+              title: 'Mon compte',
+              children: [
+                AppListTile(
+                  icon: AppIcons.person,
+                  title: 'Coordonnées',
+                  subtitle: 'Téléphone et adresse e-mail',
+                  onTap: () => context.push('/parametres/compte'),
+                ),
+                if (citoyen) ...[
+                  AppListTile(
+                    icon: AppIcons.location,
+                    title: 'Lieu de vie',
+                    subtitle: 'Commune, quartier, ou diaspora',
+                    onTap: () => context.push('/passeport/localisation'),
+                  ),
+                  AppListTile(
+                    icon: Icons.my_location_rounded,
+                    title: 'Position et consentement',
+                    subtitle: 'Aucune position n’est enregistrée',
+                    onTap: () => context.push('/parametres/localisation'),
+                  ),
+                ],
+                AppListTile(
+                  icon: AppIcons.lock,
+                  title: 'Sécurité',
+                  subtitle: 'Mot de passe',
+                  onTap: () => context.push('/parametres/securite'),
+                ),
+              ],
+            ),
+            if (citoyen)
+              AppListGroup(
+                title: 'Mes échanges',
                 children: [
-                  const _SectionHeading(
-                    title: 'Votre espace',
-                    subtitle: 'Gérez votre profil et vos informations de contact.',
+                  AppListTile(
+                    icon: AppIcons.relations,
+                    title: 'Mises en relation',
+                    subtitle: 'Demandes des organisations',
+                    onTap: () => context.push('/relations'),
                   ),
-                  const SizedBox(height: 12),
-                  _SettingsGroup(
-                    items: [
-                      _SettingsItemData(
-                        icon: AppIcons.person,
-                        title: 'Mon compte',
-                        subtitle: 'Téléphone, adresse e-mail et coordonnées',
-                        onTap: () => context.push('/parametres/compte'),
-                      ),
-                      if (role == 'CITOYEN')
-                        _SettingsItemData(
-                          icon: Icons.location_on_outlined,
-                          title: 'Ma commune',
-                          subtitle: 'Votre commune de référence ; aucune position n’est enregistrée',
-                          onTap: () => context.push('/parametres/localisation'),
-                        ),
-                      if (role == 'CITOYEN')
-                        _SettingsItemData(
-                          icon: Icons.rate_review_outlined,
-                          title: 'Contester ou corriger',
-                          subtitle: 'Une décision ou une information de votre profil',
-                          onTap: () => context.push('/parametres/corrections'),
-                        ),
-                      _SettingsItemData(
-                        icon: AppIcons.lock,
-                        title: 'Sécurité',
-                        subtitle: 'Mot de passe et protection du compte',
-                        onTap: () => context.push('/parametres/securite'),
-                      ),
-                    ],
-                  ),
-                  if (isEvaluator) ...[
-                    const SizedBox(height: 24),
-                    const _SectionHeading(
-                      title: 'Évaluation des compétences',
-                      subtitle: 'Votre agrément de centre est actif.',
-                    ),
-                    const SizedBox(height: 12),
-                    _SettingsGroup(items: [
-                      _SettingsItemData(
-                        icon: Icons.fact_check_outlined,
-                        title: 'Espace évaluateur',
-                        subtitle: 'Consulter les demandes et valider les compétences de votre centre',
-                        onTap: () => context.push('/evaluateur'),
-                        iconColor: AppColors.green,
-                      ),
-                    ]),
-                  ],
-                  if (isCentreAdmin) ...[
-                    const SizedBox(height: 24),
-                    const _SectionHeading(
-                      title: 'Administration du centre',
-                      subtitle: 'Désignez les citoyens évaluateurs et gérez leurs agréments.',
-                    ),
-                    const SizedBox(height: 12),
-                    _SettingsGroup(items: [
-                      _SettingsItemData(
-                        icon: Icons.school_outlined,
-                        title: 'Gérer les évaluateurs',
-                        subtitle: 'Désignation, spécialités et suspension des agréments',
-                        onTap: () => context.push('/centre-admin/evaluateurs'),
-                        iconColor: AppColors.green,
-                      ),
-                    ]),
-                  ],
-                  const SizedBox(height: 24),
-                  const _SectionHeading(
-                    title: 'Application',
-                    subtitle: 'Personnalisez votre expérience sur cet appareil.',
-                  ),
-                  const SizedBox(height: 12),
-                  _SettingsGroup(
-                    items: [
-                      _SettingsItemData(
-                        icon: AppIcons.tune,
-                        title: 'Préférences',
-                        subtitle: 'Notifications et économie de données',
-                        onTap: () => context.push('/parametres/preferences'),
-                      ),
-                      _SettingsItemData(
-                        icon: AppIcons.document,
-                        title: 'Conditions d’utilisation',
-                        subtitle: 'Consulter les règles d’utilisation du service',
-                        onTap: () => context.push('/parametres/conditions'),
-                      ),
-                    ],
-                  ),
-                  if (isAdmin) ...[
-                    const SizedBox(height: 24),
-                    const _SectionHeading(
-                      title: 'Administration',
-                      subtitle: 'Outils réservés à l’équipe de gestion.',
-                    ),
-                    const SizedBox(height: 12),
-                    _SettingsGroup(
-                      items: [
-                        _SettingsItemData(
-                          icon: Icons.admin_panel_settings_outlined,
-                          title: 'Ouvrir l’administration',
-                          subtitle: 'Gérer les utilisateurs et les ressources',
-                          onTap: () => context.push('/admin'),
-                          iconColor: AppColors.goldDeep,
-                          iconBackground: AppColors.goldSoft,
-                        ),
-                      ],
-                    ),
-                  ],
-                  const SizedBox(height: 28),
-                  OutlinedButton.icon(
-                    onPressed: () => _logout(context, ref),
-                    icon: const Icon(AppIcons.logout),
-                    label: const Text('Se déconnecter'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.error,
-                      side: const BorderSide(color: AppColors.error),
-                      minimumSize: const Size.fromHeight(54),
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  Text(
-                    'Mali Compétences · Votre parcours, vos talents.',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context)
-                        .textTheme
-                        .bodySmall
-                        ?.copyWith(color: AppColors.muted),
+                  AppListTile(
+                    icon: Icons.rate_review_outlined,
+                    title: 'Contester ou corriger',
+                    subtitle: 'Une décision ou une information de mon profil',
+                    onTap: () => context.push('/parametres/corrections'),
                   ),
                 ],
               ),
+            if (isOrganisation)
+              AppListGroup(
+                title: 'Mon organisation',
+                children: [
+                  AppListTile(
+                    icon: Icons.apartment_rounded,
+                    title: 'Profil de l’organisation',
+                    subtitle: 'Identité juridique, siège, responsable',
+                    onTap: () => context.push('/organisation/profil'),
+                  ),
+                  AppListTile(
+                    icon: AppIcons.document,
+                    title: 'Pièces justificatives',
+                    subtitle: 'RCCM, NIF, statuts…',
+                    onTap: () => context.push('/organisation/documents'),
+                  ),
+                  AppListTile(
+                    icon: AppIcons.relations,
+                    title: 'Mises en relation',
+                    subtitle: 'Vos demandes aux talents',
+                    onTap: () => context.push('/relations'),
+                  ),
+                  AppListTile(
+                    icon: AppIcons.opportunites,
+                    title: 'Offres et opportunités',
+                    subtitle: 'Formations, appels, programmes',
+                    onTap: () => context.go('/opportunites'),
+                  ),
+                ],
+              ),
+            if (isAgent)
+              AppListGroup(
+                title: 'Terrain',
+                children: [
+                  AppListTile(
+                    icon: Icons.person_add_alt_1_rounded,
+                    title: 'Inscrire un citoyen',
+                    subtitle: 'Avec son code de consentement',
+                    onTap: () => context.push('/agent/inscription'),
+                  ),
+                ],
+              ),
+            if (isEvaluator || isCentreAdmin || isAdmin)
+              AppListGroup(
+                title: 'Espaces professionnels',
+                children: [
+                  if (isEvaluator)
+                    AppListTile(
+                      icon: AppIcons.validations,
+                      title: 'Espace évaluateur',
+                      subtitle: 'Demandes à évaluer dans mon centre',
+                      onTap: () => context.push('/evaluateur'),
+                    ),
+                  if (isCentreAdmin)
+                    AppListTile(
+                      icon: AppIcons.training,
+                      title: 'Évaluateurs du centre',
+                      subtitle: 'Désignations et habilitations',
+                      onTap: () => context.push('/centre-admin/evaluateurs'),
+                    ),
+                  if (isAdmin)
+                    AppListTile(
+                      icon: Icons.admin_panel_settings_outlined,
+                      iconColor: AppColors.goldDeep,
+                      iconBackground: AppColors.goldSoft,
+                      title: 'Administration',
+                      subtitle:
+                          'Utilisateurs, organisations, validations, tests',
+                      onTap: () => context.push('/admin'),
+                    ),
+                ],
+              ),
+            AppListGroup(
+              title: 'Application',
+              children: [
+                AppListTile(
+                  icon: AppIcons.tune,
+                  title: 'Préférences',
+                  subtitle: 'Notifications et économie de données',
+                  onTap: () => context.push('/parametres/preferences'),
+                ),
+                AppListTile(
+                  icon: AppIcons.document,
+                  title: 'Conditions d’utilisation',
+                  onTap: () => context.push('/parametres/conditions'),
+                ),
+              ],
             ),
-          ),
+            AppButton(
+              label: 'Se déconnecter',
+              icon: AppIcons.logout,
+              variant: AppButtonVariant.danger,
+              onPressed: () => _logout(context, ref),
+            ),
+            Text(
+              'MaliCompétences · le passeport de vos compétences',
+              textAlign: TextAlign.center,
+              style: text.bodySmall?.copyWith(color: AppColors.muted),
+            ),
+          ],
         ),
-      ),
+      ],
     );
   }
 
@@ -191,118 +264,4 @@ class SettingsScreen extends ConsumerWidget {
       }
     }
   }
-}
-
-class _SectionHeading extends StatelessWidget {
-  const _SectionHeading({required this.title, required this.subtitle});
-
-  final String title;
-  final String subtitle;
-
-  @override
-  Widget build(BuildContext context) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 3),
-          Text(
-            subtitle,
-            style: Theme.of(context)
-                .textTheme
-                .bodySmall
-                ?.copyWith(color: AppColors.muted),
-          ),
-        ],
-      );
-}
-
-class _SettingsGroup extends StatelessWidget {
-  const _SettingsGroup({required this.items});
-  final List<_SettingsItemData> items;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        decoration: BoxDecoration(
-          color: AppColors.card,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: Column(
-          children: [
-            for (var index = 0; index < items.length; index++) ...[
-              _SettingsItem(item: items[index]),
-              if (index < items.length - 1)
-                const Padding(
-                  padding: EdgeInsets.only(left: 68),
-                  child: Divider(height: 1),
-                ),
-            ],
-          ],
-        ),
-      );
-}
-
-class _SettingsItemData {
-  const _SettingsItemData({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-    this.iconColor = AppColors.green,
-    this.iconBackground = AppColors.greenSoft,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-  final Color iconColor;
-  final Color iconBackground;
-}
-
-class _SettingsItem extends StatelessWidget {
-  const _SettingsItem({required this.item});
-  final _SettingsItemData item;
-
-  @override
-  Widget build(BuildContext context) => InkWell(
-        onTap: item.onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-          child: Row(
-            children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: item.iconBackground,
-                  borderRadius: BorderRadius.circular(13),
-                ),
-                child: Icon(item.icon, color: item.iconColor, size: 21),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(item.title,
-                        style: Theme.of(context).textTheme.titleSmall),
-                    const SizedBox(height: 3),
-                    Text(
-                      item.subtitle,
-                      style: Theme.of(context)
-                          .textTheme
-                          .bodySmall
-                          ?.copyWith(color: AppColors.muted),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              const Icon(AppIcons.chevron, color: AppColors.muted, size: 19),
-            ],
-          ),
-        ),
-      );
 }

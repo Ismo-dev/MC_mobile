@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:mlc_mobile/app/config/app_config.dart';
@@ -31,18 +32,20 @@ final recentPreuvesProvider = FutureProvider.autoDispose<List<Preuve>>((ref) {
 
 final preuvesForCompetenceProvider = FutureProvider.autoDispose
     .family<List<Preuve>, String>((ref, citoyenCompetenceId) {
-  ref.watch(preuvesRevisionProvider);
-  return ref
-      .watch(preuveRepositoryProvider)
-      .listForCompetence(citoyenCompetenceId);
-});
+      ref.watch(preuvesRevisionProvider);
+      return ref
+          .watch(preuveRepositoryProvider)
+          .listForCompetence(citoyenCompetenceId);
+    });
 
 final preuveDetailProvider = FutureProvider.autoDispose.family<Preuve, String>(
-    (ref, id) => ref.watch(preuveRepositoryProvider).get(id));
+  (ref, id) => ref.watch(preuveRepositoryProvider).get(id),
+);
 
 /// Progression (0..1) de l'envoi en cours ; null = aucun envoi.
-final preuveProgressProvider =
-    StateProvider.autoDispose<double?>((ref) => null);
+final preuveProgressProvider = StateProvider.autoDispose<double?>(
+  (ref) => null,
+);
 
 class AddPreuveController extends AsyncNotifier<void> {
   @override
@@ -50,15 +53,18 @@ class AddPreuveController extends AsyncNotifier<void> {
 
   /// Retourne true si l'ajout a réussi. La compétence peut passer à « attestée » (décidé par le serveur) :
   /// on recharge donc aussi les compétences.
-  Future<bool> submit(
-      {required String citoyenCompetenceId,
-      required PreuveType type,
-      required PickedMedia media}) async {
+  Future<bool> submit({
+    required String citoyenCompetenceId,
+    required PreuveType type,
+    required PickedMedia media,
+  }) async {
     state = const AsyncLoading();
     final progress = ref.read(preuveProgressProvider.notifier);
     progress.state = 0;
     state = await AsyncValue.guard<void>(() async {
-      await ref.read(preuveRepositoryProvider).add(
+      await ref
+          .read(preuveRepositoryProvider)
+          .add(
             citoyenCompetenceId: citoyenCompetenceId,
             type: type,
             fichier: media,
@@ -78,4 +84,5 @@ class AddPreuveController extends AsyncNotifier<void> {
 
 final addPreuveControllerProvider =
     AsyncNotifierProvider.autoDispose<AddPreuveController, void>(
-        AddPreuveController.new);
+      AddPreuveController.new,
+    );

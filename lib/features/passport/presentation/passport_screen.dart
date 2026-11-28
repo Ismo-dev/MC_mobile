@@ -1,12 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mlc_mobile/app/theme/app_colors.dart';
+import 'package:mlc_mobile/app/theme/app_theme.dart';
+import 'package:mlc_mobile/app/theme/app_tokens.dart';
+import 'package:mlc_mobile/core/media/secure_image.dart';
+import 'package:mlc_mobile/core/widgets/app_avatar.dart';
 import 'package:mlc_mobile/core/widgets/app_button.dart';
 import 'package:mlc_mobile/core/widgets/app_card.dart';
 import 'package:mlc_mobile/core/widgets/app_icons.dart';
-import 'package:mlc_mobile/core/widgets/app_progress_bar.dart';
-import 'package:mlc_mobile/core/widgets/info_row.dart';
+import 'package:mlc_mobile/core/widgets/app_list_tile.dart';
+import 'package:mlc_mobile/core/widgets/app_page.dart';
+import 'package:mlc_mobile/core/widgets/reveal.dart';
 import 'package:mlc_mobile/core/widgets/section_header.dart';
 import 'package:mlc_mobile/core/widgets/state_views.dart';
 import 'package:mlc_mobile/features/competences/presentation/competences_providers.dart';
@@ -15,280 +21,473 @@ import 'package:mlc_mobile/features/passport/domain/profile_completion.dart';
 import 'package:mlc_mobile/features/passport/presentation/passport_providers.dart';
 import 'package:mlc_mobile/shared/widgets/competence_card.dart';
 import 'package:mlc_mobile/shared/widgets/disponibilite_badge.dart';
-import 'package:mlc_mobile/shared/widgets/profile_header.dart';
-import 'package:mlc_mobile/core/utils/date_format.dart';
-import 'package:mlc_mobile/features/preuves/presentation/preuve_providers.dart';
-import 'package:mlc_mobile/shared/widgets/preuve_tile.dart';
-import 'package:mlc_mobile/features/experiences/presentation/experience_labels.dart';
-import 'package:mlc_mobile/features/experiences/presentation/experience_providers.dart';
-import 'package:mlc_mobile/shared/widgets/experience_tile.dart';
 
-/// Route : /passeport (onglet). Vue d'ensemble du passeport du citoyen.
-/// 
-/// SectionHeader + liste de 3 PreuveTile (preuves récentes) puis 3 expériences récentes, chacun avec « Voir tout ».
+/// Le passeport, sur fond blanc : carte d'identité (photo, nom, numéro, lieu, disponibilité),
+/// étapes restantes, compétences, parcours et profil.
 class PassportScreen extends ConsumerWidget {
   const PassportScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final value = ref.watch(passportProvider);
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Passeport'),
+    return value.when(
+      loading: () => const Scaffold(body: SafeArea(child: LoadingView())),
+      error: (e, _) => Scaffold(
+        body: SafeArea(
+          child: ErrorView(
+            error: e,
+            onRetry: () => ref.invalidate(passportProvider),
+          ),
+        ),
+      ),
+      data: (c) => AppPage(
+        title: 'Mon passeport',
+        showBack: false,
         actions: [
-          IconButton(
-              tooltip: 'Modifier mon profil',
-              icon: const Icon(AppIcons.edit),
-              onPressed: () => context.push('/passeport/profil')),
+          RoundIconButton(
+            icon: AppIcons.edit,
+            tooltip: 'Modifier mon profil',
+            onPressed: () => context.push('/passeport/profil'),
+          ),
+        ],
+        onRefresh: () async {
+          ref.invalidate(competencesProvider);
+          ref.invalidate(passportProvider);
+          await ref.read(passportProvider.future);
+        },
+        slivers: [
+          SliverBody(
+            spacing: 0,
+            children: [
+              Reveal(child: _PageIdentite(citoyen: c)),
+              const _Completude(),
+              const SizedBox(height: AppSpace.xl),
+              const _Competences(),
+              const SizedBox(height: AppSpace.xl),
+              const _Parcours(),
+              const SizedBox(height: AppSpace.lg),
+              const _Profil(),
+            ],
+          ),
         ],
       ),
-      body: AsyncValueView<Citoyen>(
-        value: value,
-        onRetry: () => ref.invalidate(passportProvider),
-        data: (c) => RefreshIndicator(
-          onRefresh: () async {
-            ref.invalidate(competencesProvider);
-            ref.invalidate(passportProvider);
-            await ref.read(passportProvider.future);
-          },
-          child: _Content(citoyen: c),
+    );
+  }
+}
+
+/// Carte d'identité du passeport : photo, nom, numéro, puis lieu et disponibilité (modifiables).
+class _PageIdentite extends ConsumerWidget {
+  const _PageIdentite({required this.citoyen});
+  final Citoyen citoyen;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final text = Theme.of(context).textTheme;
+    return AppCard(
+      padding: const EdgeInsets.all(AppSpace.md + 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Semantics(
+                button: true,
+                label: 'Changer ma photo',
+                child: GestureDetector(
+                  onTap: () => context.push('/passeport/profil'),
+                  child: AppAvatar(
+                    name: citoyen.nomComplet,
+                    image: imageDepuisUrl(ref, citoyen.photoUrl),
+                    size: 68,
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpace.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(citoyen.nomComplet, style: text.titleLarge),
+                    const SizedBox(height: AppSpace.xxs),
+                    _Numero(code: citoyen.codePasseport),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpace.md),
+          const Divider(),
+          const SizedBox(height: AppSpace.xs),
+          _Ligne(
+            icon: AppIcons.location,
+            label: _lieu(citoyen),
+            onTap: () => context.push('/passeport/localisation'),
+          ),
+          _Ligne(
+            icon: Icons.circle,
+            iconColor: disponibiliteColor(citoyen.disponibilite),
+            label: citoyen.disponibilite.label,
+            onTap: () => context.push('/passeport/disponibilite'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Numéro du passeport, en caractères espacés, copiable d'un appui long.
+class _Numero extends StatelessWidget {
+  const _Numero({required this.code});
+  final String code;
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Numéro de passeport $code',
+    hint: 'Appui long pour copier',
+    excludeSemantics: true,
+    child: GestureDetector(
+      onLongPress: () {
+        Clipboard.setData(ClipboardData(text: code));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Numéro copié.')));
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.xs,
+          vertical: 3,
+        ),
+        decoration: BoxDecoration(
+          color: AppColors.goldSoft,
+          borderRadius: BorderRadius.circular(AppRadius.badge),
+        ),
+        child: Text(
+          'N° $code',
+          style: Theme.of(context).textTheme.labelMedium?.copyWith(
+            color: AppColors.goldDeep,
+            letterSpacing: 1.4,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Ligne modifiable de la carte d'identité (lieu, disponibilité).
+class _Ligne extends StatelessWidget {
+  const _Ligne({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.iconColor,
+  });
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final Color? iconColor;
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
+    borderRadius: BorderRadius.circular(AppRadius.badge),
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 44),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 20,
+            child: Icon(
+              icon,
+              size: icon == Icons.circle ? 10 : 18,
+              color: iconColor ?? AppColors.muted,
+            ),
+          ),
+          const SizedBox(width: AppSpace.sm),
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          ),
+          const Icon(AppIcons.chevron, color: AppColors.muted, size: 20),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Étapes restantes pour compléter le passeport (rien n'est affiché une fois complet).
+class _Completude extends ConsumerWidget {
+  const _Completude();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final text = Theme.of(context).textTheme;
+    final c = ref.watch(profileCompletionProvider).asData?.value;
+    if (c == null || c.isComplete) return const SizedBox.shrink();
+    final restantes = c.steps.where((s) => !s.done).toList();
+    final pourcent = (c.ratio * 100).round();
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpace.md),
+      child: AppCard(
+        tone: AppCardTone.soft,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Complétez votre passeport',
+                    style: text.titleSmall,
+                  ),
+                ),
+                Text(
+                  '$pourcent\u00a0%',
+                  style: text.labelLarge?.copyWith(color: AppColors.goldDeep),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpace.xs),
+            Semantics(
+              label: 'Passeport complété à $pourcent pour cent',
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: c.ratio,
+                  minHeight: 6,
+                  color: AppColors.gold,
+                  backgroundColor: AppColors.border,
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpace.xs),
+            Text(
+              'Un profil complet est visible des organisations qui recrutent.',
+              style: text.bodySmall?.copyWith(color: AppColors.muted),
+            ),
+            const SizedBox(height: AppSpace.xs),
+            for (final s in restantes) _Etape(step: s),
+          ],
         ),
       ),
     );
   }
 }
 
-class _Content extends ConsumerWidget {
-  const _Content({required this.citoyen});
-  final Citoyen citoyen;
+class _Etape extends StatelessWidget {
+  const _Etape({required this.step});
+  final CompletionStep step;
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Semantics(
+      checked: step.done,
+      child: InkWell(
+        onTap: step.done ? null : () => context.push(step.route),
+        borderRadius: BorderRadius.circular(AppRadius.badge),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Row(
+            children: [
+              AnimatedContainer(
+                duration: AppMotion.base,
+                width: 24,
+                height: 24,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: step.done ? AppColors.green : AppColors.card,
+                  border: Border.all(
+                    color: step.done ? AppColors.green : AppColors.gold,
+                    width: 2,
+                  ),
+                ),
+                child: step.done
+                    ? const Icon(AppIcons.check, size: 16, color: Colors.white)
+                    : null,
+              ),
+              const SizedBox(width: AppSpace.sm),
+              Expanded(
+                child: Text(
+                  step.done ? step.title : step.hint,
+                  style: step.done
+                      ? text.bodyMedium?.copyWith(color: AppColors.muted)
+                      : text.titleSmall,
+                ),
+              ),
+              if (!step.done)
+                const Icon(AppIcons.chevron, color: AppColors.muted),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Competences extends ConsumerWidget {
+  const _Competences();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final text = Theme.of(context).textTheme;
     final comps = ref.watch(competencesProvider);
-    return ListView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.all(20),
+    final n = comps.asData?.value.length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ProfileHeader(
-          title: citoyen.nomComplet,
-          subtitle: citoyen.commune?.fullLabel ?? 'Choisir ma commune',
-          codePasseport: citoyen.codePasseport,
-          avatarUrl: citoyen.photoUrl,
-          onAvatarTap: () => context.push('/passeport/profil'),
-          onSubtitleTap: () => context.push('/passeport/localisation'),
-        ),
-        const SizedBox(height: 16),
-        AppCard(
-          onTap: () => context.push('/passeport/disponibilite'),
-          child: Row(children: [
-            Expanded(child: Text('Disponibilité', style: text.titleSmall)),
-            DisponibiliteBadge(citoyen.disponibilite),
-            const SizedBox(width: 8),
-            const Icon(AppIcons.chevron, color: AppColors.muted),
-          ]),
-        ),
-        const SizedBox(height: 16),
-        const _CompletionCard(),
-        const SizedBox(height: 16),
-        AppButton(
-          label: 'Générer mon CV PDF',
-          icon: Icons.download_outlined,
-          variant: AppButtonVariant.secondary,
-          onPressed: () => context.push('/passeport/cv'),
-        ),
-        const SizedBox(height: 28),
         SectionHeader(
-            title: 'Compétences',
-            actionLabel: 'Voir tout',
-            onAction: () => context.push('/competences')),
+          title: 'Mes compétences',
+          actionLabel: n == null || n == 0 ? null : 'Tout voir ($n)',
+          onAction: () => context.push('/competences'),
+        ),
         comps.when(
-          loading: () => const SizedBox(height: 80, child: LoadingView()),
+          loading: () => const SkeletonCard(),
           error: (e, _) => SizedBox(
-              height: 160,
-              child: ErrorView(
-                  error: e,
-                  onRetry: () => ref.invalidate(competencesProvider))),
+            height: 220,
+            child: ErrorView(
+              error: e,
+              onRetry: () => ref.invalidate(competencesProvider),
+            ),
+          ),
           data: (items) => items.isEmpty
-              ? Column(children: [
-                  Text('Vous n\'avez pas encore de compétence.',
-                      style: text.bodyMedium?.copyWith(color: AppColors.muted)),
-                  const SizedBox(height: 12),
-                  AppButton(
-                      label: 'Ajouter une compétence',
-                      variant: AppButtonVariant.secondary,
-                      onPressed: () => context.push('/competences/ajouter')),
-                ])
-              : Column(children: [
-                  for (final c in items.take(3)) ...[
-                    CompetenceCard(
-                        item: c,
-                        onTap: () => context.push('/competences/${c.id}')),
-                    const SizedBox(height: 12),
+              ? AppCard(
+                  tone: AppCardTone.soft,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Votre premier pas',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Déclarez ce que vous savez faire : un métier, un savoir-faire, appris à l’école ou sur le terrain.',
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                      const SizedBox(height: AppSpace.md),
+                      AppButton(
+                        label: 'Déclarer une compétence',
+                        icon: AppIcons.add,
+                        expand: false,
+                        onPressed: () => context.push('/competences/ajouter'),
+                      ),
+                    ],
+                  ),
+                )
+              : Column(
+                  children: [
+                    for (var i = 0; i < items.length && i < 3; i++) ...[
+                      if (i > 0) const SizedBox(height: AppSpace.sm),
+                      Reveal(
+                        index: i,
+                        child: CompetenceCard(
+                          item: items[i],
+                          onTap: () =>
+                              context.push('/competences/${items[i].id}'),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: AppSpace.sm),
+                    AppButton(
+                      label: 'Déclarer une compétence',
+                      icon: AppIcons.add,
+                      variant: AppButtonVariant.tonal,
+                      onPressed: () => context.push('/competences/ajouter'),
+                    ),
                   ],
-                ]),
-        ),
-        const SizedBox(height: 16),
-        SectionHeader(
-            title: 'Preuves récentes',
-            actionLabel: 'Voir tout',
-            onAction: () => context.push('/preuves')),
-        const _RecentProofs(),
-        const SizedBox(height: 16),
-
-        SectionHeader(title: 'Expériences', actionLabel: 'Voir tout', onAction: () => context.push('/experiences')),
-        const _RecentExperiences(),
-        const SizedBox(height: 16),
-
-        SectionHeader(
-            title: 'Ma commune',
-            actionLabel: 'Modifier',
-            onAction: () => context.push('/passeport/localisation')),
-        AppCard(
-          child: Column(children: [
-            InfoRow(
-                label: 'Commune',
-                value: citoyen.commune?.nom ?? 'Non renseignée',
-                icon: AppIcons.location),
-            InfoRow(
-                label: 'Région',
-                value: citoyen.commune?.regionNom ?? 'Non renseignée'),
-          ]),
+                ),
         ),
       ],
     );
   }
 }
 
-class _CompletionCard extends ConsumerWidget {
-  const _CompletionCard();
-
+/// Ce qui appuie les compétences : expériences, réalisations, preuves, validations, tests.
+class _Parcours extends StatelessWidget {
+  const _Parcours();
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final text = Theme.of(context).textTheme;
-    final completion = ref.watch(profileCompletionProvider);
-    return AppCard(
-      child: completion.when(
-        loading: () => const SizedBox(height: 56, child: LoadingView()),
-        error: (e, _) => Text('Progression indisponible pour le moment.',
-            style: text.bodyMedium),
-        data: (c) =>
-            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          AppProgressBar(label: 'Passeport complété', value: c.ratio),
-          const SizedBox(height: 12),
-          if (c.isComplete)
-            Text(
-                "Votre passeport est complet. Continuez à l'enrichir avec de nouvelles compétences.",
-                style: text.bodySmall?.copyWith(color: AppColors.muted))
-          else
-            for (final s in c.steps) _StepRow(step: s),
-        ]),
+  Widget build(BuildContext context) => AppListGroup(
+    title: 'Mon parcours',
+    children: [
+      AppListTile(
+        icon: AppIcons.experiences,
+        title: 'Expériences',
+        subtitle: 'Emplois, stages, apprentissages',
+        onTap: () => context.push('/experiences'),
       ),
-    );
-  }
-}
-
-class _StepRow extends StatelessWidget {
-  const _StepRow({required this.step});
-  final CompletionStep step;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    return InkWell(
-      onTap: step.done ? null : () => context.push(step.route),
-      borderRadius: BorderRadius.circular(8),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Row(children: [
-          Icon(step.done ? AppIcons.selected : AppIcons.unselected,
-              size: 22, color: step.done ? AppColors.green : AppColors.muted),
-          const SizedBox(width: 12),
-          Expanded(
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(step.title, style: text.titleSmall),
-              if (!step.done)
-                Text(step.hint,
-                    style: text.bodySmall?.copyWith(color: AppColors.muted)),
-            ]),
-          ),
-          if (!step.done) const Icon(AppIcons.chevron, color: AppColors.muted),
-        ]),
+      AppListTile(
+        icon: AppIcons.portfolio,
+        title: 'Portfolio',
+        subtitle: 'Photos et vidéos de vos réalisations',
+        onTap: () => context.push('/portfolio'),
       ),
-    );
-  }
+      AppListTile(
+        icon: AppIcons.preuves,
+        title: 'Preuves',
+        subtitle: 'Diplômes, attestations, certificats',
+        onTap: () => context.push('/preuves'),
+      ),
+      AppListTile(
+        icon: AppIcons.validations,
+        title: 'Validations',
+        subtitle: 'Demandes en cours et décisions',
+        onTap: () => context.push('/validations'),
+      ),
+      AppListTile(
+        icon: AppIcons.tests,
+        title: 'Tests numériques',
+        subtitle: 'QCM chronométrés',
+        onTap: () => context.push('/tests'),
+      ),
+    ],
+  );
 }
 
-class _RecentProofs extends ConsumerWidget {
-  const _RecentProofs();
-
+class _Profil extends StatelessWidget {
+  const _Profil();
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final value = ref.watch(recentPreuvesProvider);
-    return value.when(
-      loading: () => const SizedBox(height: 80, child: LoadingView()),
-      error: (e, _) => SizedBox(
-          height: 160,
-          child: ErrorView(
-              error: e, onRetry: () => ref.invalidate(recentPreuvesProvider))),
-      data: (items) => items.isEmpty
-          ? Column(children: [
-              Text("Aucune preuve pour l'instant.",
-                  style: Theme.of(context)
-                      .textTheme
-                      .bodyMedium
-                      ?.copyWith(color: AppColors.muted)),
-              const SizedBox(height: 12),
-              AppButton(
-                  label: 'Ajouter une preuve',
-                  variant: AppButtonVariant.secondary,
-                  onPressed: () => context.push('/preuves/ajouter')),
-            ])
-          : Column(children: [
-              for (final p in items) ...[
-                PreuveTile(
-                  typeLabel: p.type.label,
-                  competenceNom: p.competenceNom,
-                  dateLabel: formatDateFr(p.date),
-                  statut: p.statut,
-                  onTap: () => context.push('/preuves/${p.id}'),
-                ),
-                const SizedBox(height: 12),
-              ],
-            ]),
-    );
-  }
+  Widget build(BuildContext context) => AppListGroup(
+    title: 'Mon profil',
+    children: [
+      AppListTile(
+        icon: AppIcons.person,
+        title: 'Identité et photo',
+        onTap: () => context.push('/passeport/profil'),
+      ),
+      AppListTile(
+        icon: AppIcons.location,
+        title: 'Lieu de vie',
+        onTap: () => context.push('/passeport/localisation'),
+      ),
+      AppListTile(
+        icon: AppIcons.clock,
+        title: 'Disponibilité',
+        onTap: () => context.push('/passeport/disponibilite'),
+      ),
+      AppListTile(
+        icon: Icons.picture_as_pdf_outlined,
+        iconColor: AppColors.goldDeep,
+        iconBackground: AppColors.goldSoft,
+        title: 'Générer mon CV PDF',
+        subtitle: 'À partir de votre passeport',
+        onTap: () => context.push('/passeport/cv'),
+      ),
+    ],
+  );
 }
 
-class _RecentExperiences extends ConsumerWidget {
-  const _RecentExperiences();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final value = ref.watch(recentExperiencesProvider);
-    return value.when(
-      loading: () => const SizedBox(height: 80, child: LoadingView()),
-      error: (e, _) => SizedBox(height: 160, child: ErrorView(error: e, onRetry: () => ref.invalidate(recentExperiencesProvider))),
-      data: (items) => items.isEmpty
-          ? Column(children: [
-              Text("Aucune expérience pour l'instant.", style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.muted)),
-              const SizedBox(height: 12),
-              AppButton(label: 'Ajouter une expérience', variant: AppButtonVariant.secondary, onPressed: () => context.push('/experiences/nouvelle')),
-            ])
-          : Column(children: [
-              for (final e in items) ...[
-                ExperienceTile(
-                  titre: e.titre,
-                  entreprise: e.entreprise,
-                  periodLabel: experiencePeriodLabel(e),
-                  enCours: e.enCours,
-                  reconversion: e.reconversion,
-                  onTap: () => context.push('/experiences/${e.id}'),
-                ),
-                const SizedBox(height: 12),
-              ],
-            ]),
-    );
+/// « Commune IV, Bamako · Badalabougou », ou pour la diaspora « Vit à l’étranger (FR) · Ségou ».
+String _lieu(Citoyen c) {
+  if (c.diaspora) {
+    final pays = c.paysResidence == null
+        ? 'à l’étranger'
+        : 'à l’étranger (${c.paysResidence})';
+    return c.territoireInterventionNom == null
+        ? 'Vit $pays'
+        : 'Vit $pays · ${c.territoireInterventionNom}';
   }
+  if (c.commune == null) return 'Indiquer mon lieu de vie';
+  return c.quartierNom == null
+      ? c.commune!.fullLabel
+      : '${c.commune!.nom} · ${c.quartierNom}';
 }

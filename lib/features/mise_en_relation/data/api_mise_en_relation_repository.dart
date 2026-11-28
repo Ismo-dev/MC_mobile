@@ -95,7 +95,8 @@ class ApiMiseEnRelationRepository implements MiseEnRelationRepository {
       () => _dio.patch<Map<String, dynamic>>(
         ApiEndpoints.mobileRelationAnswer(id),
         data: {
-          'statut': (accept ? RelationStatus.acceptee : RelationStatus.refusee).apiCode,
+          'statut': (accept ? RelationStatus.acceptee : RelationStatus.refusee)
+              .apiCode,
         },
       ),
     );

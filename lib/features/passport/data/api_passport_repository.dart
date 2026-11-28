@@ -27,9 +27,8 @@ class ApiPassportRepository implements PassportRepository {
   }
 
   @override
-  Future<Citoyen> getMine() async => _citoyen(
-    await guardDio(() => _dio.get<Map<String, dynamic>>(_me)),
-  );
+  Future<Citoyen> getMine() async =>
+      _citoyen(await guardDio(() => _dio.get<Map<String, dynamic>>(_me)));
 
   @override
   Future<Citoyen> updateProfile({
@@ -46,12 +45,59 @@ class ApiPassportRepository implements PassportRepository {
   Future<Citoyen> updateAvailability(Disponibilite value) =>
       _updateMine(disponibilite: value);
 
+  @override
+  Future<List<QuartierVillage>> listQuartiers(String communeId) async {
+    final res = await guardDio(
+      () => _dio.get<dynamic>(ApiEndpoints.communeQuartiers(communeId)),
+    );
+    return pageItems(res.data)
+        .whereType<Map>()
+        .map((e) => QuartierVillage.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
+  }
+
+  @override
+  Future<QuartierVillage> proposerQuartier(
+    String communeId, {
+    required String nom,
+    required bool village,
+  }) async {
+    final res = await guardDio(
+      () => _dio.post<Map<String, dynamic>>(
+        ApiEndpoints.communeQuartiers(communeId),
+        data: {'nom': nom.trim(), 'type': village ? 'VILLAGE' : 'QUARTIER'},
+      ),
+    );
+    return QuartierVillage.fromJson(res.data!);
+  }
+
+  @override
+  Future<Citoyen> updateQuartier(String quartierId) =>
+      _updateMine(extra: {'quartierVillageId': quartierId});
+
+  @override
+  Future<Citoyen> updateDiaspora({
+    required String paysResidence,
+    String? territoireInterventionId,
+  }) => _updateMine(
+    extra: {
+      'paysResidence': paysResidence,
+      'territoireInterventionId': ?territoireInterventionId,
+    },
+  );
+
+  @override
+  Future<Citoyen> updatePrestationsLocales(bool value) =>
+      _updateMine(extra: {'prestationsLocales': value});
+
   Future<Citoyen> _updateMine({
     String? nom,
     String? prenom,
     Sexe? sexe,
     String? communeId,
     Disponibilite? disponibilite,
+    // Champs v2.0 : absents = inchangés côté serveur.
+    Map<String, Object?> extra = const {},
   }) async {
     final current = await getMine();
     final res = await guardDio(
@@ -64,6 +110,7 @@ class ApiPassportRepository implements PassportRepository {
           'photoUrl': current.photoUrl,
           'disponibilite': (disponibilite ?? current.disponibilite).apiCode,
           'communeId': communeId ?? current.commune?.id,
+          ...extra,
         },
       ),
     );

@@ -73,17 +73,16 @@ class ApiCompetencesRepository implements CompetencesRepository {
 
   @override
   Future<List<CompetenceRef>> searchReferentiel(String query) async {
+    // Recherche dans le DOME côté serveur : métiers (niveau 4) et compétences (niveau 5), par nom ou code.
     final res = await guardDio(
-      () => _dio.get<dynamic>(ApiEndpoints.competences),
+      () => _dio.get<dynamic>(
+        ApiEndpoints.domeRecherche,
+        queryParameters: {'q': query.trim(), 'niveaux': '4,5'},
+      ),
     );
-    final normalizedQuery = query.trim().toLowerCase();
     return pageItems(res.data)
-        .map((e) => CompetenceRef.fromJson(e as Map<String, dynamic>))
-        .where(
-          (competence) =>
-              normalizedQuery.isEmpty ||
-              competence.nom.toLowerCase().contains(normalizedQuery),
-        )
+        .whereType<Map>()
+        .map((e) => CompetenceRef.fromDome(Map<String, dynamic>.from(e)))
         .take(20)
         .toList();
   }

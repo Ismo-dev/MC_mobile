@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mlc_mobile/core/widgets/pill_tab_bar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mlc_mobile/core/errors/app_failure.dart';
 import 'package:mlc_mobile/core/widgets/app_card.dart';
@@ -13,7 +14,7 @@ class PreferencesScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final value = ref.watch(preferencesProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Préférences')),
+      appBar: const TitreBarre(title: 'Préférences'),
       body: AsyncValueView<AppPreferences>(
         value: value,
         onRetry: () => ref.invalidate(preferencesProvider),

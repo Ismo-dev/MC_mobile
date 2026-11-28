@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:mlc_mobile/app/theme/app_colors.dart';
 
 /// Choix multiple par pastilles (compétences utilisées, secteurs...). La sélection est suivie par identifiant.
 class MultiSelectChips<T> extends StatelessWidget {
@@ -22,29 +21,27 @@ class MultiSelectChips<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final o in options)
-            Builder(builder: (_) {
-              final id = idOf(o);
-              final selected = selectedIds.contains(id);
-              return FilterChip(
-                label: Text(labelOf(o)),
-                selected: selected,
-                showCheckmark: false,
-                selectedColor: AppColors.greenSoft,
-                side: BorderSide(color: selected ? AppColors.green : AppColors.border),
-                labelStyle: TextStyle(
-                  fontSize: 13,
-                  fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
-                  color: selected ? AppColors.green : AppColors.anthracite,
-                ),
-                onSelected: enabled
-                    ? (on) => onChanged(on ? {...selectedIds, id} : ({...selectedIds}..remove(id)))
-                    : null,
-              );
-            }),
-        ],
-      );
+    spacing: 8,
+    runSpacing: 8,
+    children: [
+      for (final o in options)
+        Builder(
+          builder: (_) {
+            final id = idOf(o);
+            final selected = selectedIds.contains(id);
+            return FilterChip(
+              label: Text(labelOf(o)),
+              selected: selected,
+              onSelected: enabled
+                  ? (on) => onChanged(
+                      on
+                          ? {...selectedIds, id}
+                          : ({...selectedIds}..remove(id)),
+                    )
+                  : null,
+            );
+          },
+        ),
+    ],
+  );
 }

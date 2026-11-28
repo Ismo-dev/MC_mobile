@@ -1,11 +1,10 @@
 import 'dart:typed_data';
 
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mlc_mobile/app/config/app_config.dart';
 import 'package:mlc_mobile/app/theme/app_colors.dart';
-import 'package:mlc_mobile/core/network/dio_provider.dart';
+import 'package:mlc_mobile/core/media/secure_image.dart';
 import 'package:mlc_mobile/core/widgets/app_icons.dart';
 
 /// Aperçu d'une image locale mockée, d'une URL publique ou d'un fichier API authentifié.
@@ -33,20 +32,6 @@ class PortfolioMediaPreview extends ConsumerStatefulWidget {
 }
 
 class _PortfolioMediaPreviewState extends ConsumerState<PortfolioMediaPreview> {
-  Future<Uint8List?>? _apiBytes;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadApiBytes();
-  }
-
-  @override
-  void didUpdateWidget(covariant PortfolioMediaPreview oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.url != widget.url) _loadApiBytes();
-  }
-
   String? _apiPath(String value) {
     final uri = Uri.tryParse(value.trim());
     if (uri == null) return null;
@@ -70,26 +55,6 @@ class _PortfolioMediaPreviewState extends ConsumerState<PortfolioMediaPreview> {
       return false;
     }
     return _apiPath(value) == null;
-  }
-
-  void _loadApiBytes() {
-    final path = _apiPath(widget.url);
-    _apiBytes = path == null ? null : _readBytes(path);
-  }
-
-  Future<Uint8List?> _readBytes(String path) async {
-    try {
-      final response = await ref
-          .read(dioProvider)
-          .get<List<int>>(
-            path,
-            options: Options(responseType: ResponseType.bytes),
-          );
-      final data = response.data;
-      return data == null ? null : Uint8List.fromList(data);
-    } catch (_) {
-      return null;
-    }
   }
 
   Widget _placeholder() => SizedBox(
@@ -118,22 +83,20 @@ class _PortfolioMediaPreviewState extends ConsumerState<PortfolioMediaPreview> {
 
     final path = _apiPath(widget.url);
     if (path != null) {
-      return FutureBuilder<Uint8List?>(
-        future: _apiBytes,
-        builder: (context, snapshot) {
-          if (snapshot.hasData) return _image(snapshot.data!);
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return SizedBox(
+      // Fichier privé : chargé avec le jeton de connexion par le provider partagé des images protégées.
+      return ref
+          .watch(imageProtegeeProvider(path))
+          .when(
+            data: (bytes) => bytes == null ? _placeholder() : _image(bytes),
+            error: (_, _) => _placeholder(),
+            loading: () => SizedBox(
               width: widget.width,
               height: widget.height,
               child: const Center(
                 child: CircularProgressIndicator(strokeWidth: 2),
               ),
-            );
-          }
-          return _placeholder();
-        },
-      );
+            ),
+          );
     }
 
     if (_isExternalHttpUrl(widget.url)) {

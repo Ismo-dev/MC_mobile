@@ -16,7 +16,10 @@ enum ValidationType {
   final String apiCode;
   final String label;
 
-  static ValidationType fromApi(String v) => ValidationType.values.firstWhere((t) => t.apiCode == v, orElse: () => ValidationType.autre);
+  static ValidationType fromApi(String v) => ValidationType.values.firstWhere(
+    (t) => t.apiCode == v,
+    orElse: () => ValidationType.autre,
+  );
 }
 
 /// Validation d'une compétence. Le type est décidé par la plateforme ou le validateur, jamais par le citoyen.
@@ -51,29 +54,36 @@ class Validation {
   /// Date de la dernière activité : décision si elle existe, sinon demande.
   DateTime get activityDate => dateDecision ?? dateDemande;
 
-  Validation copyWith({ValidationStatut? statut, DateTime? dateDecision, String? validateurLabel, String? commentaire}) => Validation(
-        id: id,
-        type: type,
-        statut: statut ?? this.statut,
-        citoyenCompetenceId: citoyenCompetenceId,
-        competenceNom: competenceNom,
-        preuveId: preuveId,
-        validateurLabel: validateurLabel ?? this.validateurLabel,
-        dateDemande: dateDemande,
-        dateDecision: dateDecision ?? this.dateDecision,
-        commentaire: commentaire ?? this.commentaire,
-      );
+  Validation copyWith({
+    ValidationStatut? statut,
+    DateTime? dateDecision,
+    String? validateurLabel,
+    String? commentaire,
+  }) => Validation(
+    id: id,
+    type: type,
+    statut: statut ?? this.statut,
+    citoyenCompetenceId: citoyenCompetenceId,
+    competenceNom: competenceNom,
+    preuveId: preuveId,
+    validateurLabel: validateurLabel ?? this.validateurLabel,
+    dateDemande: dateDemande,
+    dateDecision: dateDecision ?? this.dateDecision,
+    commentaire: commentaire ?? this.commentaire,
+  );
 
   factory Validation.fromJson(Map<String, dynamic> j) => Validation(
-        id: j['id'] as String,
-        type: ValidationType.fromApi(j['type'] as String),
-        statut: ValidationStatut.fromApi(j['statut'] as String),
-        citoyenCompetenceId: j['citoyenCompetenceId'] as String,
-        competenceNom: j['competenceNom'] as String,
-        preuveId: j['preuveId'] as String?,
-        validateurLabel: j['validateurLabel'] as String?,
-        dateDemande: DateTime.parse(j['dateDemande'] as String),
-        dateDecision: j['dateDecision'] == null ? null : DateTime.parse(j['dateDecision'] as String),
-        commentaire: j['commentaire'] as String?,
-      );
+    id: j['id'] as String,
+    type: ValidationType.fromApi(j['type'] as String),
+    statut: ValidationStatut.fromApi(j['statut'] as String),
+    citoyenCompetenceId: j['citoyenCompetenceId'] as String,
+    competenceNom: j['competenceNom'] as String,
+    preuveId: j['preuveId'] as String?,
+    validateurLabel: j['validateurLabel'] as String?,
+    dateDemande: DateTime.parse(j['dateDemande'] as String),
+    dateDecision: j['dateDecision'] == null
+        ? null
+        : DateTime.parse(j['dateDecision'] as String),
+    commentaire: j['commentaire'] as String?,
+  );
 }

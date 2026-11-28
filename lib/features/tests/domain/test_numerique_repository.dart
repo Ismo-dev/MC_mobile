@@ -6,6 +6,11 @@ abstract interface class TestNumeriqueRepository {
 
   /// Tests proposés pour une compétence du référentiel (avec le dernier résultat du citoyen).
   Future<List<TestNumerique>> listForCompetence(String competenceId);
-  Future<ResultatTest> submit(String testId, TestAnswers answers);
+
+  /// Démarre (ou reprend) un passage chronométré : questions tirées au hasard, échéance fixée.
+  Future<SessionTest> startSession(String testId);
+
+  /// Remet les réponses d'une session avant l'échéance ; un test réussi devient une preuve.
+  Future<ResultatTest> submitSession(SessionTest session, TestAnswers answers);
   Future<List<ResultatTest>> listResults();
 }

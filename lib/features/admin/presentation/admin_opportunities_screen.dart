@@ -1,4 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:mlc_mobile/core/widgets/app_button.dart';
+import 'package:mlc_mobile/core/widgets/app_text_field.dart';
+import 'package:mlc_mobile/core/widgets/choice_sheet_field.dart';
+import 'package:mlc_mobile/core/widgets/date_field.dart';
+import 'package:mlc_mobile/core/widgets/field_label.dart';
+import 'package:mlc_mobile/core/widgets/form_scaffold.dart';
+import 'package:mlc_mobile/app/theme/app_tokens.dart';
+import 'package:mlc_mobile/core/widgets/app_page.dart';
+import 'package:mlc_mobile/core/widgets/reveal.dart';
+import 'package:mlc_mobile/core/widgets/status_badge.dart';
+import 'package:mlc_mobile/features/opportunites/presentation/opportunite_card.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mlc_mobile/app/theme/app_colors.dart';
@@ -15,52 +26,106 @@ class AdminOpportunitiesScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final opportunities = ref.watch(adminOpportunitiesProvider);
-    return Scaffold(
-      appBar: AppBar(title: const Text('Gestion des opportunités')),
-      body: opportunities.when(
-        loading: () => const LoadingView(),
-        error: (error, _) => ErrorView(
-          error: error,
-          onRetry: () => ref.invalidate(adminOpportunitiesProvider),
-        ),
-        data: (items) => RefreshIndicator(
-          onRefresh: () => ref.refresh(adminOpportunitiesProvider.future),
-          child: items.isEmpty
-              ? const EmptyView(message: 'Aucune opportunité enregistrée.')
-              : ListView.separated(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: items.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 10),
-                  itemBuilder: (context, index) {
-                    final opportunity = items[index];
-                    return AppCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            opportunity.title,
-                            style: const TextStyle(fontWeight: FontWeight.w700),
+    final items = ref.watch(adminOpportunitiesProvider);
+    final text = Theme.of(context).textTheme;
+    return AppPage(
+      eyebrow: 'Administration',
+      title: 'Offres',
+      subtitle: 'Formations, bourses et programmes publiés',
+      onRefresh: () => ref.refresh(adminOpportunitiesProvider.future),
+      slivers: [
+        ...items.when(
+          loading: () => [const SliverToBoxAdapter(child: SkeletonCard())],
+          error: (error, _) => [
+            SliverToBoxAdapter(
+              child: ErrorView(
+                error: error,
+                onRetry: () => ref.invalidate(adminOpportunitiesProvider),
+              ),
+            ),
+          ],
+          data: (list) => list.isEmpty
+              ? [
+                  const SliverToBoxAdapter(
+                    child: EmptyView(
+                      message: 'Aucune opportunité enregistrée.',
+                    ),
+                  ),
+                ]
+              : [
+                  SliverList.separated(
+                    itemCount: list.length,
+                    separatorBuilder: (_, _) =>
+                        const SizedBox(height: AppSpace.sm),
+                    itemBuilder: (context, index) {
+                      final opportunity = list[index];
+                      return Reveal(
+                        index: index,
+                        child: AppCard(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                width: 44,
+                                height: 44,
+                                decoration: BoxDecoration(
+                                  color: AppColors.mist,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Icon(
+                                  opportuniteIcon(opportunity.type),
+                                  color: AppColors.green,
+                                  size: 22,
+                                ),
+                              ),
+                              const SizedBox(width: AppSpace.sm),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      opportunity.title,
+                                      style: text.titleSmall?.copyWith(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      opportunity.type.label,
+                                      style: text.bodySmall?.copyWith(
+                                        color: AppColors.muted,
+                                      ),
+                                    ),
+                                    if (opportunity.description.isNotEmpty) ...[
+                                      const SizedBox(height: AppSpace.xxs),
+                                      Text(
+                                        opportunity.description,
+                                        maxLines: 3,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: text.bodyMedium,
+                                      ),
+                                    ],
+                                    const SizedBox(height: AppSpace.xs),
+                                    StatusBadge(
+                                      label: _statusLabel(opportunity.status),
+                                      tone:
+                                          opportunity.status ==
+                                              OpportuniteStatus.publiee
+                                          ? BadgeTone.success
+                                          : BadgeTone.neutral,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
-                          Text(
-                            '${opportunity.type.label} · ${_statusLabel(opportunity.status)}',
-                            style: const TextStyle(color: AppColors.muted),
-                          ),
-                          if (opportunity.description.isNotEmpty) ...[
-                            const SizedBox(height: 6),
-                            Text(
-                              opportunity.description,
-                              maxLines: 3,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ],
-                        ],
-                      ),
-                    );
-                  },
-                ),
+                        ),
+                      );
+                    },
+                  ),
+                ],
         ),
-      ),
+      ],
     );
   }
 
@@ -151,168 +216,106 @@ class _AdminOpportunityEditorScreenState
   @override
   Widget build(BuildContext context) {
     final categories = ref.watch(adminOpportunityCategoriesProvider);
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          widget.opportunity == null
-              ? 'Nouvelle opportunité'
-              : 'Modifier l’opportunité',
+    final options = categories.value ?? const <AdminOpportunityCategory>[];
+    final choisie = options.where((c) => c.id == _categoryId).firstOrNull;
+    return FormScaffold(
+      title: widget.opportunity == null
+          ? 'Nouvelle opportunité'
+          : 'Modifier l’opportunité',
+      subtitle: 'Formation, bourse ou programme proposé aux citoyens',
+      formKey: _formKey,
+      submitLabel: 'Enregistrer',
+      isLoading: _saving,
+      onSubmit: _save,
+      children: [
+        ChoiceSheetField<AdminOpportunityCategory>(
+          label: 'Catégorie',
+          options: options,
+          labelOf: (c) => c.name,
+          selected: choisie,
+          isLoading: categories.isLoading,
+          enabled: !_saving,
+          errorText: categories.hasError
+              ? 'Liste indisponible. Réessayez plus tard.'
+              : null,
+          onChanged: (c) => setState(() => _categoryId = c.id),
         ),
-      ),
-      body: categories.when(
-        loading: () => const LoadingView(),
-        error: (error, _) => ErrorView(
-          error: error,
-          onRetry: () => ref.invalidate(adminOpportunityCategoriesProvider),
+        AppTextField(
+          label: 'Titre',
+          controller: _title,
+          enabled: !_saving,
+          textCapitalization: TextCapitalization.sentences,
+          validator: (value) => value == null || value.trim().isEmpty
+              ? 'Le titre est obligatoire.'
+              : null,
         ),
-        data: (items) => Form(
-          key: _formKey,
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              AppCard(
-                child: Column(
-                  children: [
-                    DropdownButtonFormField<String>(
-                      initialValue: items.any((item) => item.id == _categoryId)
-                          ? _categoryId
-                          : null,
-                      decoration: const InputDecoration(
-                        labelText: 'Catégorie',
-                        prefixIcon: Icon(Icons.category_outlined),
-                      ),
-                      items: [
-                        for (final item in items)
-                          DropdownMenuItem(
-                            value: item.id,
-                            child: Text(item.name),
-                          ),
-                      ],
-                      onChanged: _saving
-                          ? null
-                          : (value) => setState(() => _categoryId = value),
-                      validator: (value) =>
-                          value == null ? 'Choisissez une catégorie.' : null,
-                    ),
-                    const SizedBox(height: 14),
-                    TextFormField(
-                      controller: _title,
-                      decoration: const InputDecoration(labelText: 'Titre'),
-                      textCapitalization: TextCapitalization.sentences,
-                      validator: (value) => value == null || value.trim().isEmpty
-                          ? 'Le titre est obligatoire.'
-                          : null,
-                    ),
-                    const SizedBox(height: 14),
-                    TextFormField(
-                      controller: _description,
-                      decoration: const InputDecoration(
-                        labelText: 'Description',
-                        alignLabelWithHint: true,
-                      ),
-                      minLines: 4,
-                      maxLines: 7,
-                      validator: (value) => value == null || value.trim().isEmpty
-                          ? 'La description est obligatoire.'
-                          : null,
-                    ),
-                    const SizedBox(height: 14),
-                    DropdownButtonFormField<OpportuniteType>(
-                      initialValue: _type,
-                      decoration: const InputDecoration(labelText: 'Type'),
-                      items: [
-                        for (final type in OpportuniteType.values)
-                          DropdownMenuItem(
-                            value: type,
-                            child: Text(type.label),
-                          ),
-                      ],
-                      onChanged: _saving
-                          ? null
-                          : (value) {
-                              if (value != null) setState(() => _type = value);
-                            },
-                    ),
-                    const SizedBox(height: 14),
-                    DropdownButtonFormField<OpportuniteStatus>(
-                      initialValue: _status,
-                      decoration: const InputDecoration(labelText: 'Statut'),
-                      items: const [
-                        DropdownMenuItem(
-                          value: OpportuniteStatus.brouillon,
-                          child: Text('Brouillon'),
-                        ),
-                        DropdownMenuItem(
-                          value: OpportuniteStatus.publiee,
-                          child: Text('Publiée'),
-                        ),
-                        DropdownMenuItem(
-                          value: OpportuniteStatus.expiree,
-                          child: Text('Expirée'),
-                        ),
-                        DropdownMenuItem(
-                          value: OpportuniteStatus.archivee,
-                          child: Text('Archivée'),
-                        ),
-                      ],
-                      onChanged: _saving
-                          ? null
-                          : (value) {
-                              if (value != null) setState(() => _status = value);
-                            },
-                    ),
-                    const SizedBox(height: 14),
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Date d’expiration'),
-                      subtitle: Text(
-                        _expirationDate == null
-                            ? 'Aucune date définie'
-                            : MaterialLocalizations.of(context).formatMediumDate(
-                                _expirationDate!,
-                              ),
-                      ),
-                      trailing: Wrap(
-                        children: [
-                          if (_expirationDate != null)
-                            IconButton(
-                              tooltip: 'Effacer la date',
-                              onPressed: _saving
-                                  ? null
-                                  : () => setState(() => _expirationDate = null),
-                              icon: const Icon(Icons.close),
-                            ),
-                          IconButton(
-                            tooltip: 'Choisir la date',
-                            onPressed: _saving ? null : _chooseExpirationDate,
-                            icon: const Icon(Icons.calendar_month_outlined),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-              FilledButton(
-                onPressed: _saving ? null : _save,
-                child: Text(_saving ? 'Enregistrement…' : 'Enregistrer'),
-              ),
-            ],
+        AppTextField(
+          label: 'Description',
+          controller: _description,
+          enabled: !_saving,
+          maxLines: 6,
+          textCapitalization: TextCapitalization.sentences,
+          validator: (value) => value == null || value.trim().isEmpty
+              ? 'La description est obligatoire.'
+              : null,
+        ),
+        ChoiceSheetField<OpportuniteType>(
+          label: 'Type',
+          options: OpportuniteType.values,
+          labelOf: (t) => t.label,
+          selected: _type,
+          enabled: !_saving,
+          onChanged: (t) => setState(() => _type = t),
+        ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const FieldLabel('Statut'),
+            Wrap(
+              spacing: AppSpace.xs,
+              runSpacing: AppSpace.xs,
+              children: [
+                for (final statut in const [
+                  OpportuniteStatus.brouillon,
+                  OpportuniteStatus.publiee,
+                  OpportuniteStatus.expiree,
+                  OpportuniteStatus.archivee,
+                ])
+                  ChoiceChip(
+                    label: Text(AdminOpportunitiesScreen._statusLabel(statut)),
+                    selected: _status == statut,
+                    onSelected: _saving
+                        ? null
+                        : (_) => setState(() => _status = statut),
+                  ),
+              ],
+            ),
+          ],
+        ),
+        DateField(
+          label: 'Date d’expiration (facultatif)',
+          value: _expirationDate,
+          enabled: !_saving,
+          firstDate: DateTime(DateTime.now().year - 1),
+          lastDate: DateTime(DateTime.now().year + 10),
+          placeholder: 'Aucune date',
+          onChanged: (d) => setState(() => _expirationDate = d),
+        ),
+        if (_expirationDate != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: AppButton(
+              label: 'Retirer la date',
+              icon: Icons.close_rounded,
+              variant: AppButtonVariant.ghost,
+              dense: true,
+              expand: false,
+              onPressed: _saving
+                  ? null
+                  : () => setState(() => _expirationDate = null),
+            ),
           ),
-        ),
-      ),
+      ],
     );
-  }
-
-  Future<void> _chooseExpirationDate() async {
-    final now = DateTime.now();
-    final chosen = await showDatePicker(
-      context: context,
-      initialDate: _expirationDate ?? now,
-      firstDate: DateTime(now.year - 1),
-      lastDate: DateTime(now.year + 10),
-    );
-    if (chosen != null && mounted) setState(() => _expirationDate = chosen);
   }
 }

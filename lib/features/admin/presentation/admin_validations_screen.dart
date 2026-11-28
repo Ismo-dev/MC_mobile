@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:mlc_mobile/app/theme/app_tokens.dart';
+import 'package:mlc_mobile/core/widgets/app_icons.dart';
+import 'package:mlc_mobile/core/widgets/app_page.dart';
+import 'package:mlc_mobile/core/widgets/status_badge.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mlc_mobile/app/theme/app_colors.dart';
 import 'package:mlc_mobile/core/widgets/app_card.dart';
@@ -36,86 +40,82 @@ class _AdminValidationsScreenState
   @override
   Widget build(BuildContext context) {
     final validations = ref.watch(adminValidationsProvider);
-    return Scaffold(
-      appBar: AppBar(title: const Text('Demandes de validation')),
-      body: Column(
-        children: [
-          _filterRow(
-            label: 'Statut',
-            chips: [
-              _statusChip(null, 'Tous'),
-              for (final entry in _statuses.entries)
-                _statusChip(entry.key, entry.value),
+    return AppPage(
+      eyebrow: 'Administration',
+      title: 'Validations',
+      subtitle: 'Demandes de validation des compétences',
+      onRefresh: () => ref.refresh(adminValidationsProvider.future),
+      slivers: [
+        SliverToBoxAdapter(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _filterRow(
+                chips: [
+                  _statusChip(null, 'Tous les statuts'),
+                  for (final entry in _statuses.entries)
+                    _statusChip(entry.key, entry.value),
+                ],
+              ),
+              const SizedBox(height: AppSpace.xs),
+              _filterRow(
+                chips: [
+                  _typeChip(null, 'Tous les types'),
+                  for (final type in _types) _typeChip(type, type.label),
+                ],
+              ),
+              const SizedBox(height: AppSpace.md),
             ],
           ),
-          _filterRow(
-            label: 'Type de validation',
-            chips: [
-              _typeChip(null, 'Tous'),
-              for (final type in _types) _typeChip(type, type.label),
-            ],
-          ),
-          Expanded(
-            child: validations.when(
-              loading: () => const LoadingView(),
-              error: (error, _) => ErrorView(
+        ),
+        ...validations.when(
+          loading: () => [const SliverToBoxAdapter(child: SkeletonCard())],
+          error: (error, _) => [
+            SliverToBoxAdapter(
+              child: ErrorView(
                 error: error,
                 onRetry: () => ref.invalidate(adminValidationsProvider),
               ),
-              data: (items) {
-                final filtered = items
-                    .where(
-                      (item) =>
-                          (_status == null || item.status == _status) &&
-                          (_type == null ||
-                              item.type == _type!.apiCode),
-                    )
-                    .toList();
-                return RefreshIndicator(
-                  onRefresh: () => ref.refresh(adminValidationsProvider.future),
-                  child: filtered.isEmpty
-                      ? const EmptyView(
-                          message: 'Aucune demande pour ce statut.',
-                        )
-                      : ListView.separated(
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                          itemCount: filtered.length,
-                          separatorBuilder: (_, _) =>
-                              const SizedBox(height: 10),
-                          itemBuilder: (context, index) =>
-                              _validationCard(context, filtered[index]),
-                        ),
-                );
-              },
             ),
-          ),
-        ],
-      ),
+          ],
+          data: (items) {
+            final filtered = items
+                .where(
+                  (item) =>
+                      (_status == null || item.status == _status) &&
+                      (_type == null || item.type == _type!.apiCode),
+                )
+                .toList();
+            if (filtered.isEmpty) {
+              return [
+                const SliverToBoxAdapter(
+                  child: EmptyView(
+                    icon: AppIcons.validations,
+                    message: 'Aucune demande pour ces filtres.',
+                  ),
+                ),
+              ];
+            }
+            return [
+              SliverList.separated(
+                itemCount: filtered.length,
+                separatorBuilder: (_, _) => const SizedBox(height: AppSpace.sm),
+                itemBuilder: (context, index) =>
+                    _validationCard(context, filtered[index]),
+              ),
+            ];
+          },
+        ),
+      ],
     );
   }
 
-  Widget _filterRow({required String label, required List<Widget> chips}) =>
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 2),
-            child: Text(
-              label,
-              style: const TextStyle(
-                color: AppColors.muted,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(children: chips),
-          ),
-        ],
-      );
+  // Les puces débordent volontairement dans la marge : on voit qu'on peut faire défiler.
+  Widget _filterRow({required List<Widget> chips}) => SingleChildScrollView(
+    scrollDirection: Axis.horizontal,
+    clipBehavior: Clip.none,
+    child: Row(children: chips),
+  );
 
   Widget _statusChip(String? value, String label) => Padding(
     padding: const EdgeInsets.only(right: 8),
@@ -136,23 +136,48 @@ class _AdminValidationsScreenState
   );
 
   Widget _validationCard(BuildContext context, AdminValidation item) {
+    final text = Theme.of(context).textTheme;
+    final (label, tone) = switch (item.status) {
+      'APPROUVEE' => ('Approuvée', BadgeTone.success),
+      'REJETEE' => ('Rejetée', BadgeTone.error),
+      'EN_ATTENTE' => ('En attente', BadgeTone.accent),
+      _ => (item.status, BadgeTone.neutral),
+    };
     return AppCard(
-      child: Column(
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  item.label.isEmpty ? 'Validation ${item.id}' : item.label,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-              ),
-            ],
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: AppColors.mist,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Icon(
+              AppIcons.validations,
+              color: AppColors.green,
+              size: 22,
+            ),
           ),
-          Text(
-            '${_typeLabel(item.type)} · ${_statuses[item.status] ?? item.status}',
-            style: const TextStyle(color: AppColors.muted),
+          const SizedBox(width: AppSpace.sm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.label.isEmpty ? 'Validation ${item.id}' : item.label,
+                  style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  _typeLabel(item.type),
+                  style: text.bodySmall?.copyWith(color: AppColors.muted),
+                ),
+                const SizedBox(height: AppSpace.xs),
+                StatusBadge(label: label, tone: tone),
+              ],
+            ),
           ),
         ],
       ),

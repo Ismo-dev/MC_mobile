@@ -9,7 +9,8 @@ abstract interface class TokenStorage {
 
 /// Keychain (iOS) / Keystore (Android). Jamais SharedPreferences pour un JWT.
 class SecureTokenStorage implements TokenStorage {
-  SecureTokenStorage([FlutterSecureStorage? storage]) : _s = storage ?? const FlutterSecureStorage();
+  SecureTokenStorage([FlutterSecureStorage? storage])
+    : _s = storage ?? const FlutterSecureStorage();
   final FlutterSecureStorage _s;
   static const _kAccess = 'access_token';
   static const _kRefresh = 'refresh_token';

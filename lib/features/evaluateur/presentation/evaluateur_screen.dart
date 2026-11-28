@@ -1,160 +1,373 @@
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:mlc_mobile/core/widgets/field_label.dart';
+import 'package:mlc_mobile/core/widgets/status_badge.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:mlc_mobile/core/network/dio_provider.dart';
+import 'package:mlc_mobile/app/theme/app_colors.dart';
+import 'package:mlc_mobile/app/theme/app_theme.dart';
+import 'package:mlc_mobile/app/theme/app_tokens.dart';
+import 'package:mlc_mobile/core/errors/app_failure.dart';
+import 'package:mlc_mobile/core/utils/date_format.dart';
+import 'package:mlc_mobile/core/utils/snackbars.dart';
+import 'package:mlc_mobile/core/widgets/app_avatar.dart';
+import 'package:mlc_mobile/core/widgets/app_banner.dart';
+import 'package:mlc_mobile/core/widgets/app_button.dart';
+import 'package:mlc_mobile/core/widgets/app_card.dart';
+import 'package:mlc_mobile/core/widgets/app_icons.dart';
+import 'package:mlc_mobile/core/widgets/app_page.dart';
+import 'package:mlc_mobile/core/widgets/reveal.dart';
+import 'package:mlc_mobile/core/widgets/section_header.dart';
+import 'package:mlc_mobile/core/widgets/state_views.dart';
+import 'package:mlc_mobile/features/competences/domain/citoyen_competence.dart';
+import 'package:mlc_mobile/features/evaluateur/domain/evaluateur_models.dart';
+import 'package:mlc_mobile/features/evaluateur/presentation/evaluateur_providers.dart';
+import 'package:mlc_mobile/shared/widgets/competence_card.dart';
 
-class EvaluateurScreen extends ConsumerStatefulWidget {
+/// Espace évaluateur : mes centres, puis les demandes à évaluer (valider avec un niveau, ou rejeter).
+class EvaluateurScreen extends ConsumerWidget {
   const EvaluateurScreen({super.key});
+
   @override
-  ConsumerState<EvaluateurScreen> createState() => _EvaluateurScreenState();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final centres = ref.watch(evaluatorCentresProvider);
+    final demandes = ref.watch(demandesEvaluationProvider);
+    return AppPage(
+      title: 'Espace évaluateur',
+      subtitle: 'Les demandes de votre centre',
+      onRefresh: () async {
+        ref.invalidate(evaluatorCentresProvider);
+        ref.invalidate(demandesEvaluationProvider);
+        await ref.read(demandesEvaluationProvider.future);
+      },
+      slivers: [
+        SliverToBoxAdapter(
+          child: centres.when(
+            loading: () => const SkeletonCard(),
+            error: (e, _) => ErrorView(
+              error: e,
+              onRetry: () => ref.invalidate(evaluatorCentresProvider),
+            ),
+            data: (items) => items.isEmpty
+                ? const InfoBanner(
+                    tone: InfoTone.accent,
+                    icon: Icons.info_outline_rounded,
+                    message: 'Aucune désignation active. Demandez à l’administrateur de votre centre de vous désigner.',
+                  )
+                : Wrap(
+                    spacing: AppSpace.xs,
+                    runSpacing: AppSpace.xs,
+                    children: [
+                      for (final c in items)
+                        Chip(
+                          avatar: const Icon(
+                            Icons.verified_user_outlined,
+                            size: 18,
+                            color: AppColors.green,
+                          ),
+                          label: Text(
+                            c.specialite == null
+                                ? c.centreNom
+                                : '${c.centreNom} · ${c.specialite}',
+                          ),
+                        ),
+                    ],
+                  ),
+          ),
+        ),
+        const SliverToBoxAdapter(child: SizedBox(height: AppSpace.lg)),
+        ...demandes.when(
+          loading: () => [const SliverToBoxAdapter(child: SkeletonCard())],
+          error: (e, _) => [
+            SliverToBoxAdapter(
+              child: ErrorView(
+                error: e,
+                onRetry: () => ref.invalidate(demandesEvaluationProvider),
+              ),
+            ),
+          ],
+          data: (items) => [
+            SliverToBoxAdapter(
+              child: SectionHeader(title: 'À évaluer (${items.length})'),
+            ),
+            if (items.isEmpty)
+              const SliverToBoxAdapter(
+                child: EmptyView(
+                  icon: AppIcons.validations,
+                  title: 'Aucune demande',
+                  message: 'Les demandes de validation adressées à votre centre apparaîtront ici.',
+                ),
+              )
+            else
+              SliverList.separated(
+                itemCount: items.length,
+                separatorBuilder: (_, _) => const SizedBox(height: AppSpace.sm),
+                itemBuilder: (_, i) => Reveal(
+                  index: i,
+                  child: _CarteDemande(demande: items[i]),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
 }
 
-class _EvaluateurScreenState extends ConsumerState<EvaluateurScreen> {
-  bool _loading = true;
-  String? _error;
-  List<Map<String, dynamic>> _centres = [];
-  List<Map<String, dynamic>> _demandes = [];
+class _CarteDemande extends ConsumerWidget {
+  const _CarteDemande({required this.demande});
+  final DemandeEvaluation demande;
 
-  @override
-  void initState() { super.initState(); _load(); }
-
-  Future<void> _load() async {
-    setState(() { _loading = true; _error = null; });
-    try {
-      final dio = ref.read(dioProvider);
-      final centresResponse = await dio.get('/api/v1/evaluateur/mes-centres');
-      final demandesResponse = await dio.get('/api/v1/evaluateur/demandes');
-      _centres = _maps(centresResponse.data);
-      _demandes = _maps(demandesResponse.data);
-    } on DioException catch (e) {
-      _error = e.response?.data is Map
-          ? (e.response?.data['message']?.toString() ?? 'Impossible de charger l’espace évaluateur.')
-          : 'Connexion au serveur impossible. Vérifiez votre connexion.';
-    } catch (_) { _error = 'Une erreur est survenue lors du chargement.'; }
-    if (mounted) setState(() => _loading = false);
-  }
-
-  List<Map<String, dynamic>> _maps(dynamic data) =>
-      data is List ? data.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList() : [];
-
-  /// Libellé lisible d'une valeur technique renvoyée par l'API (DEBUTANT → Débutant).
-  static String _libelle(Object? v) {
-    const connus = {
-      'DEBUTANT': 'Débutant', 'INTERMEDIAIRE': 'Intermédiaire', 'AVANCE': 'Avancé', 'EXPERT': 'Expert',
-      'VALIDATION_PRATIQUE': 'Validation pratique', 'VALIDATION_DOCUMENTAIRE': 'Validation documentaire',
-    };
-    final t = v?.toString() ?? '';
-    if (t.isEmpty) return 'Non renseigné';
-    final c = connus[t.toUpperCase()];
-    if (c != null) return c;
-    final m = t.replaceAll('_', ' ').toLowerCase();
-    return m[0].toUpperCase() + m.substring(1);
-  }
-
-  Future<void> _decide(Map<String, dynamic> item, String status) async {
-    final id = item['id']?.toString();
-    if (id == null) return;
-    final commentaire = TextEditingController();
-    final ok = await showDialog<bool>(
+  Future<void> _decider(
+    BuildContext context,
+    WidgetRef ref,
+    bool approuver,
+  ) async {
+    final decision = await showModalBottomSheet<_Decision>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(status == 'APPROUVEE' ? 'Valider la compétence' : 'Rejeter la demande'),
-        content: TextField(controller: commentaire, maxLines: 3,
-          decoration: const InputDecoration(labelText: 'Commentaire (facultatif)')),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Annuler')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Confirmer')),
-        ],
-      ),
+      isScrollControlled: true,
+      builder: (_) => _FeuilleDecision(demande: demande, approuver: approuver),
     );
-    final note = commentaire.text.trim();
-    if (ok != true || !mounted) return;
+    if (decision == null || !context.mounted) return;
     try {
-      await ref.read(dioProvider).patch('/api/v1/evaluateur/demandes/$id/decision',
-        data: {'statut': status, 'commentaire': note});
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
-        status == 'APPROUVEE' ? 'Compétence validée.' : 'Demande rejetée.')));
-      await _load();
-    } on DioException catch (e) {
-      if (!mounted) return;
-      final message = e.response?.data is Map
-          ? e.response?.data['message']?.toString() ?? 'Décision impossible.'
-          : 'Décision impossible. Vérifiez la connexion.';
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      await ref
+          .read(evaluateurRepositoryProvider)
+          .decider(
+            demande.id,
+            approuver: approuver,
+            commentaire: decision.commentaire,
+            niveauValide: decision.niveau,
+          );
+      ref.invalidate(demandesEvaluationProvider);
+      if (context.mounted) {
+        showSuccess(
+          context,
+          approuver ? 'Compétence validée.' : 'Demande rejetée.',
+        );
+      }
+    } on AppFailure catch (e) {
+      if (context.mounted) showError(context, e.message);
     }
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Espace évaluateur')),
-      body: _loading ? const Center(child: CircularProgressIndicator())
-        : _error != null ? Center(child: Padding(
-          padding: const EdgeInsets.all(24), child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Icon(Icons.error_outline, size: 42), const SizedBox(height: 12),
-            Text(_error!, textAlign: TextAlign.center), const SizedBox(height: 12),
-            FilledButton(onPressed: _load, child: const Text('Réessayer')),
-          ])))
-        : RefreshIndicator(onRefresh: _load, child: ListView(
-          padding: const EdgeInsets.all(16), children: [
-            const Text('Mes centres', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 8),
-            if (_centres.isEmpty) const Card(child: Padding(
-              padding: EdgeInsets.all(16), child: Text('Aucune désignation active. Demandez à l’administrateur de votre centre de vous désigner comme évaluateur.')))
-            else ..._centres.map((c) => Card(child: ListTile(
-              leading: const CircleAvatar(child: Icon(Icons.verified_user_outlined)),
-              title: Text(c['nomCentre']?.toString() ?? 'Centre'),
-              subtitle: Text(c['specialite']?.toString().isNotEmpty == true ? 'Spécialité : ${c['specialite']}' : 'Évaluateur désigné'),
-              trailing: const Icon(Icons.check_circle, color: Colors.green),
-            ))),
-            const SizedBox(height: 20),
-            Text('Demandes en attente (${_demandes.length})',
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 8),
-            if (_demandes.isEmpty) const Card(child: Padding(
-              padding: EdgeInsets.all(16), child: Text('Aucune demande de validation pour le moment.')))
-            else ..._demandes.map((d) => Card(
-              margin: const EdgeInsets.only(bottom: 12),
-              child: Padding(padding: const EdgeInsets.all(14), child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('${d['citoyenPrenom'] ?? ''} ${d['citoyenNom'] ?? 'Citoyen'}'.trim(),
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                  const SizedBox(height: 4),
-                  Text('Compétence : ${d['competenceNom'] ?? 'Non renseignée'}'),
-                  if (d['niveauCompetence'] != null)
-                    Text('Niveau déclaré : ${_libelle(d['niveauCompetence'])}'),
-                  if (d['centreNom'] != null)
-                    Text('Centre : ${d['centreNom']}'),
-                  const SizedBox(height: 6),
-                  Text('Type : ${_libelle(d['type'] ?? 'VALIDATION_PRATIQUE')}'),
-                  if (d['preuveTitre'] != null) ...[
-                    const SizedBox(height: 4),
-                    Text('Preuve : ${d['preuveTitre']}'),
-                  ] else ...[
-                    const SizedBox(height: 4),
-                    const Text('Sans certificat (secteur informel) : test pratique à faire passer au centre.'),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final text = Theme.of(context).textTheme;
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              AppAvatar(name: demande.citoyenNom, size: 44),
+              const SizedBox(width: AppSpace.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      demande.citoyenNom.isEmpty
+                          ? 'Candidat'
+                          : demande.citoyenNom,
+                      style: text.titleMedium,
+                    ),
+                    Text(
+                      'Demande du ${formatDateFr(demande.dateDemande)}',
+                      style: text.labelSmall?.copyWith(color: AppColors.muted),
+                    ),
                   ],
-                  if (d['preuveDescription'] != null && d['preuveDescription'].toString().trim().isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Text(d['preuveDescription'].toString()),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpace.md),
+          Container(
+            padding: const EdgeInsets.all(AppSpace.sm),
+            decoration: BoxDecoration(
+              color: AppColors.mist,
+              borderRadius: BorderRadius.circular(AppRadius.field),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                StatusBadge(label: demande.typeLibelle, tone: BadgeTone.accent),
+                const SizedBox(height: AppSpace.xs),
+                Text(demande.competenceNom, style: text.titleSmall),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    if (demande.niveauDeclare != null) ...[
+                      NiveauPoints(demande.niveauDeclare!),
+                      const SizedBox(width: 6),
+                      Text(
+                        'Déclaré ${demande.niveauDeclare!.label.toLowerCase()}',
+                        style: text.labelMedium?.copyWith(
+                          color: AppColors.muted,
+                        ),
+                      ),
+                    ],
                   ],
-                  if (d['commentaire']?.toString().isNotEmpty == true) ...[
-                    const SizedBox(height: 6),
-                    Text('Note : ${d['commentaire']}'),
-                  ],
-                  const SizedBox(height: 12),
-                  Wrap(spacing: 8, children: [
-                    FilledButton.icon(onPressed: () => _decide(d, 'APPROUVEE'),
-                      icon: const Icon(Icons.check), label: const Text('Valider')),
-                    OutlinedButton.icon(onPressed: () => _decide(d, 'REJETEE'),
-                      icon: const Icon(Icons.close), label: const Text('Rejeter')),
-                  ]),
-                ],
-              )),
-            )),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpace.sm),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                demande.sansPreuve
+                    ? Icons.construction_outlined
+                    : AppIcons.document,
+                size: 18,
+                color: AppColors.muted,
+              ),
+              const SizedBox(width: AppSpace.xs),
+              Expanded(
+                child: Text(
+                  demande.sansPreuve
+                      ? 'Sans certificat (secteur informel) : test pratique à faire passer au centre.'
+                      : 'Preuve : ${demande.preuveTitre}${demande.preuveDescription == null ? '' : ' — ${demande.preuveDescription}'}',
+                  style: text.bodySmall,
+                ),
+              ),
+            ],
+          ),
+          if (demande.commentaire != null) ...[
+            const SizedBox(height: AppSpace.xs),
+            Text(
+              'Note : ${demande.commentaire}',
+              style: text.bodySmall?.copyWith(color: AppColors.muted),
+            ),
           ],
-        )),
+          const SizedBox(height: AppSpace.md),
+          Row(
+            children: [
+              Expanded(
+                child: AppButton(
+                  label: 'Rejeter',
+                  dense: true,
+                  variant: AppButtonVariant.secondary,
+                  onPressed: () => _decider(context, ref, false),
+                ),
+              ),
+              const SizedBox(width: AppSpace.sm),
+              Expanded(
+                child: AppButton(
+                  label: 'Valider',
+                  dense: true,
+                  icon: AppIcons.check,
+                  onPressed: () => _decider(context, ref, true),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Decision {
+  const _Decision({this.commentaire, this.niveau});
+  final String? commentaire;
+  final Niveau? niveau;
+}
+
+/// Décision : pour valider, le niveau reconnu (par défaut le niveau déclaré) ; pour rejeter, un motif.
+class _FeuilleDecision extends StatefulWidget {
+  const _FeuilleDecision({required this.demande, required this.approuver});
+  final DemandeEvaluation demande;
+  final bool approuver;
+  @override
+  State<_FeuilleDecision> createState() => _FeuilleDecisionState();
+}
+
+class _FeuilleDecisionState extends State<_FeuilleDecision> {
+  final _commentaire = TextEditingController();
+  late Niveau? _niveau = widget.demande.niveauDeclare ?? Niveau.intermediaire;
+  String? _erreur;
+
+  @override
+  void dispose() {
+    _commentaire.dispose();
+    super.dispose();
+  }
+
+  void _confirmer() {
+    if (!widget.approuver && _commentaire.text.trim().isEmpty) {
+      setState(
+        () => _erreur =
+            'Indiquez le motif du rejet : le candidat en sera informé.',
+      );
+      return;
+    }
+    Navigator.pop(
+      context,
+      _Decision(
+        commentaire: _commentaire.text,
+        niveau: widget.approuver ? _niveau : null,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        AppSpace.gutter,
+        0,
+        AppSpace.gutter,
+        MediaQuery.viewInsetsOf(context).bottom + AppSpace.lg,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            widget.approuver ? 'Valider la compétence' : 'Rejeter la demande',
+            style: text.titleLarge,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '${widget.demande.competenceNom} · ${widget.demande.citoyenNom}',
+            style: text.bodyMedium?.copyWith(color: AppColors.muted),
+          ),
+          const SizedBox(height: AppSpace.lg),
+          if (widget.approuver) ...[
+            const FieldLabel('Niveau reconnu'),
+            SegmentedButton<Niveau>(
+              segments: [
+                for (final n in Niveau.values)
+                  ButtonSegment(value: n, label: Text(n.label)),
+              ],
+              selected: {_niveau!},
+              onSelectionChanged: (s) => setState(() => _niveau = s.first),
+            ),
+            const SizedBox(height: AppSpace.md),
+          ],
+          FieldLabel(
+            widget.approuver ? 'Commentaire (facultatif)' : 'Motif du rejet',
+          ),
+          TextField(
+            controller: _commentaire,
+            maxLines: 3,
+            decoration: InputDecoration(
+              hintText: widget.approuver
+                  ? 'Ce que vous avez observé'
+                  : 'Le candidat lira ce motif',
+              errorText: _erreur,
+            ),
+          ),
+          const SizedBox(height: AppSpace.lg),
+          AppButton(
+            label: widget.approuver ? 'Valider' : 'Rejeter',
+            variant: widget.approuver
+                ? AppButtonVariant.primary
+                : AppButtonVariant.danger,
+            onPressed: _confirmer,
+          ),
+        ],
+      ),
     );
   }
 }

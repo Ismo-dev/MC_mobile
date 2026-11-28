@@ -6,7 +6,15 @@ class AppRoutes {
   static const forgotPassword = '/forgot-password';
   static const resetPassword = '/reset-password';
   static const verify = '/verify';
+  static const activation = '/activation';
   static const home = '/home';
 
-  static const publicRoutes = {login, register, forgotPassword, resetPassword, verify};
+  static const publicRoutes = {
+    login,
+    register,
+    forgotPassword,
+    resetPassword,
+    verify,
+    activation,
+  };
 }

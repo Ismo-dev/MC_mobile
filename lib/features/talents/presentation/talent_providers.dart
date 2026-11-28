@@ -1,9 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mlc_mobile/features/passport/presentation/passport_providers.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:mlc_mobile/app/config/app_config.dart';
-import 'package:mlc_mobile/core/network/api_endpoints.dart';
 import 'package:mlc_mobile/core/network/dio_provider.dart';
-import 'package:mlc_mobile/core/network/page_utils.dart';
 import 'package:mlc_mobile/features/talents/data/api_talent_repository.dart';
 import 'package:mlc_mobile/features/talents/data/mock_talent_repository.dart';
 import 'package:mlc_mobile/features/talents/domain/talent_models.dart';
@@ -42,18 +41,9 @@ final talentRegionsProvider = FutureProvider.autoDispose<List<TalentRegion>>((
       TalentRegion('region-kidal', 'Kidal'),
     ];
   }
-  final response = await guardDio(
-    () => ref.watch(dioProvider).get<dynamic>(ApiEndpoints.regions),
-  );
-  return pageItems(response.data)
-      .whereType<Map>()
-      .map(
-        (row) => TalentRegion(
-          (row['id'] ?? '').toString(),
-          (row['nom'] ?? row['name'] ?? 'Région').toString(),
-        ),
-      )
-      .toList();
+  // Même référentiel que le passeport (une seule source, mise en cache).
+  final regions = await ref.watch(regionsProvider.future);
+  return [for (final r in regions) TalentRegion(r.id, r.nom)];
 });
 
 final talentSearchProvider = FutureProvider.autoDispose

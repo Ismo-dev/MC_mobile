@@ -33,7 +33,9 @@ final isSuperAdminProvider = FutureProvider<bool>((ref) async {
 
 final adminRevisionProvider = StateProvider<int>((ref) => 0);
 
-final adminDashboardProvider = FutureProvider.autoDispose<AdminDashboard>((ref) {
+final adminDashboardProvider = FutureProvider.autoDispose<AdminDashboard>((
+  ref,
+) {
   ref.watch(adminRevisionProvider);
   return ref.watch(apiAdminRepositoryProvider).dashboard();
 });
@@ -55,7 +57,9 @@ final adminOrganizationsProvider =
       return ref.watch(apiAdminRepositoryProvider).organizations();
     });
 
-final adminTestsProvider = FutureProvider.autoDispose<List<AdminQcmTest>>((ref) {
+final adminTestsProvider = FutureProvider.autoDispose<List<AdminQcmTest>>((
+  ref,
+) {
   ref.watch(adminRevisionProvider);
   return ref.watch(apiAdminRepositoryProvider).tests();
 });

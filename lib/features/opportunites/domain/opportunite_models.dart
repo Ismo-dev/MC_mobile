@@ -12,9 +12,11 @@ enum OpportuniteType {
   final String apiCode;
   final String label;
 
-  static OpportuniteType fromApi(String? value) => OpportuniteType.values
-      .firstWhere((e) => e.apiCode == value?.toUpperCase(),
-          orElse: () => OpportuniteType.autre);
+  static OpportuniteType fromApi(String? value) =>
+      OpportuniteType.values.firstWhere(
+        (e) => e.apiCode == value?.toUpperCase(),
+        orElse: () => OpportuniteType.autre,
+      );
 }
 
 enum OpportuniteStatus {
@@ -28,9 +30,11 @@ enum OpportuniteStatus {
   final String apiCode;
   final String label;
 
-  static OpportuniteStatus fromApi(String? value) => OpportuniteStatus.values
-      .firstWhere((e) => e.apiCode == value?.toUpperCase(),
-          orElse: () => OpportuniteStatus.brouillon);
+  static OpportuniteStatus fromApi(String? value) =>
+      OpportuniteStatus.values.firstWhere(
+        (e) => e.apiCode == value?.toUpperCase(),
+        orElse: () => OpportuniteStatus.brouillon,
+      );
 }
 
 /// Proximité de l'opportunité avec la localité du citoyen connecté.
@@ -96,7 +100,8 @@ class Opportunite {
   /// ENVOYEE, RETENUE ou NON_RETENUE.
   final String? statutCandidature;
 
-  Opportunite copyWith({bool? dejaPostule, String? statutCandidature}) => Opportunite(
+  Opportunite copyWith({bool? dejaPostule, String? statutCandidature}) =>
+      Opportunite(
         id: id,
         title: title,
         description: description,
@@ -117,7 +122,9 @@ class Opportunite {
 
   /// Réponse « pour moi » : { opportunite: {...}, proximite, dejaPostule, statutCandidature }.
   factory Opportunite.fromPourMoi(Map<String, dynamic> json) {
-    final base = Opportunite.fromJson(Map<String, dynamic>.from(json['opportunite'] as Map));
+    final base = Opportunite.fromJson(
+      Map<String, dynamic>.from(json['opportunite'] as Map),
+    );
     return Opportunite(
       id: base.id,
       title: base.title,
@@ -142,8 +149,12 @@ class Opportunite {
     final today = DateTime.now();
     final expiry = expirationDate;
     return status == OpportuniteStatus.publiee &&
-        (expiry == null || !DateTime(expiry.year, expiry.month, expiry.day)
-            .isBefore(DateTime(today.year, today.month, today.day)));
+        (expiry == null ||
+            !DateTime(
+              expiry.year,
+              expiry.month,
+              expiry.day,
+            ).isBefore(DateTime(today.year, today.month, today.day)));
   }
 
   factory Opportunite.fromJson(Map<String, dynamic> json) {
@@ -155,10 +166,18 @@ class Opportunite {
       title: (json['titre'] ?? json['title'] ?? '').toString(),
       description: (json['description'] ?? '').toString(),
       type: OpportuniteType.fromApi(json['type']?.toString()),
-      status: OpportuniteStatus.fromApi((json['statut'] ?? json['status'])?.toString()),
-      publishedAt: date(json['datePublication']) ?? DateTime.fromMillisecondsSinceEpoch(0),
-      categoryId: (json['categorieId'] ?? (category is Map ? category['id'] : null))?.toString(),
-      categoryName: (json['categorieNom'] ?? (category is Map ? category['nom'] : null))?.toString(),
+      status: OpportuniteStatus.fromApi(
+        (json['statut'] ?? json['status'])?.toString(),
+      ),
+      publishedAt:
+          date(json['datePublication']) ??
+          DateTime.fromMillisecondsSinceEpoch(0),
+      categoryId:
+          (json['categorieId'] ?? (category is Map ? category['id'] : null))
+              ?.toString(),
+      categoryName:
+          (json['categorieNom'] ?? (category is Map ? category['nom'] : null))
+              ?.toString(),
       expirationDate: date(json['dateExpiration']),
       externalUrl: (json['lienUrl'] ?? json['url'])?.toString(),
       localite: json['localite']?.toString(),
@@ -179,7 +198,7 @@ class OpportuniteFilters {
     bool clearType = false,
     bool clearCategory = false,
   }) => OpportuniteFilters(
-        type: clearType ? null : (type ?? this.type),
-        categoryId: clearCategory ? null : (categoryId ?? this.categoryId),
-      );
+    type: clearType ? null : (type ?? this.type),
+    categoryId: clearCategory ? null : (categoryId ?? this.categoryId),
+  );
 }

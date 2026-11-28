@@ -1,76 +1,109 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mlc_mobile/app/theme/app_colors.dart';
+import 'package:mlc_mobile/app/theme/app_tokens.dart';
+import 'package:mlc_mobile/core/widgets/app_avatar.dart';
 import 'package:mlc_mobile/core/widgets/app_card.dart';
+import 'package:mlc_mobile/core/widgets/app_page.dart';
+import 'package:mlc_mobile/core/widgets/reveal.dart';
 import 'package:mlc_mobile/core/widgets/state_views.dart';
+import 'package:mlc_mobile/core/widgets/status_badge.dart';
 import 'package:mlc_mobile/features/admin/domain/admin_models.dart';
 import 'package:mlc_mobile/features/admin/presentation/admin_providers.dart';
 
+/// Organisations inscrites : nom, contact, présentation et statut de vérification.
 class AdminOrganizationsScreen extends ConsumerWidget {
   const AdminOrganizationsScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final organizations = ref.watch(adminOrganizationsProvider);
-    return Scaffold(
-      appBar: AppBar(title: const Text('Organisations')),
-      body: organizations.when(
-        loading: () => const LoadingView(),
-        error: (error, _) => ErrorView(
-          error: error,
-          onRetry: () => ref.invalidate(adminOrganizationsProvider),
+    final n = organizations.asData?.value.length;
+    return AppPage(
+      eyebrow: 'Administration',
+      title: 'Organisations',
+      subtitle: n == null
+          ? null
+          : '$n organisation${n > 1 ? 's' : ''} inscrite${n > 1 ? 's' : ''}',
+      onRefresh: () => ref.refresh(adminOrganizationsProvider.future),
+      slivers: [
+        ...organizations.when(
+          loading: () => [const SliverToBoxAdapter(child: SkeletonCard())],
+          error: (error, _) => [
+            SliverToBoxAdapter(
+              child: ErrorView(
+                error: error,
+                onRetry: () => ref.invalidate(adminOrganizationsProvider),
+              ),
+            ),
+          ],
+          data: (items) => items.isEmpty
+              ? [
+                  const SliverToBoxAdapter(
+                    child: EmptyView(
+                      icon: Icons.apartment_outlined,
+                      message: 'Aucune organisation enregistrée.',
+                    ),
+                  ),
+                ]
+              : [
+                  SliverList.separated(
+                    itemCount: items.length,
+                    separatorBuilder: (_, _) =>
+                        const SizedBox(height: AppSpace.sm),
+                    itemBuilder: (_, i) => Reveal(
+                      index: i,
+                      child: _OrganizationCard(item: items[i]),
+                    ),
+                  ),
+                ],
         ),
-        data: (items) => RefreshIndicator(
-          onRefresh: () => ref.refresh(adminOrganizationsProvider.future),
-          child: items.isEmpty
-              ? const EmptyView(message: 'Aucune organisation enregistrée.')
-              : ListView.separated(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: items.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 10),
-                  itemBuilder: (context, index) =>
-                      _OrganizationCard(item: items[index]),
-                ),
-        ),
-      ),
+      ],
     );
   }
 }
 
 class _OrganizationCard extends StatelessWidget {
   const _OrganizationCard({required this.item});
-
   final AdminOrganization item;
 
   @override
-  Widget build(BuildContext context) => AppCard(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(item.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-        if (item.email?.isNotEmpty == true) ...[
-          const SizedBox(height: 4),
-          Text(item.email!, style: const TextStyle(color: AppColors.muted)),
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final (label, tone) = switch (item.status) {
+      'APPROUVEE' => ('Approuvée', BadgeTone.success),
+      'REJETEE' => ('Rejetée', BadgeTone.error),
+      'SUSPENDUE' => ('Suspendue', BadgeTone.error),
+      'EN_ATTENTE' => ('À vérifier', BadgeTone.accent),
+      _ => (item.status, BadgeTone.neutral),
+    };
+    return AppCard(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AppAvatar(name: item.name, size: 44),
+          const SizedBox(width: AppSpace.sm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(item.name, style: text.titleMedium),
+                if (item.email?.isNotEmpty == true)
+                  Text(
+                    item.email!,
+                    style: text.bodySmall?.copyWith(color: AppColors.muted),
+                  ),
+                if (item.description?.isNotEmpty == true) ...[
+                  const SizedBox(height: AppSpace.xxs),
+                  Text(item.description!, style: text.bodyMedium),
+                ],
+                const SizedBox(height: AppSpace.xs),
+                StatusBadge(label: label, tone: tone),
+              ],
+            ),
+          ),
         ],
-        if (item.description?.isNotEmpty == true) ...[
-          const SizedBox(height: 8),
-          Text(item.description!),
-        ],
-        const SizedBox(height: 8),
-        Text(
-          'Statut : ${_OrganizationStatus.labels[item.status] ?? item.status}',
-          style: const TextStyle(color: AppColors.muted),
-        ),
-      ],
-    ),
-  );
-}
-
-class _OrganizationStatus {
-  static const labels = {
-    'EN_ATTENTE': 'En attente',
-    'APPROUVEE': 'Approuvée',
-    'REJETEE': 'Rejetée',
-    'SUSPENDUE': 'Suspendue',
-  };
+      ),
+    );
+  }
 }

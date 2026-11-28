@@ -32,7 +32,7 @@ class ApiAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<List<CanalVerification>> register(RegisterData d) async {
+  Future<RegisterResult> register(RegisterData d) async {
     final res = await guardDio(
       () => _dio.post<Map<String, dynamic>>(
         ApiEndpoints.register,
@@ -48,12 +48,35 @@ class ApiAuthRepository implements AuthRepository {
         },
       ),
     );
-    final canaux = (res.data?['canaux'] as List?)
+    final canaux =
+        (res.data?['canaux'] as List?)
             ?.map(CanalVerification.fromApi)
             .whereType<CanalVerification>()
             .toList() ??
         const <CanalVerification>[];
-    return canaux.isEmpty ? [CanalVerification.telephone] : canaux;
+    return RegisterResult(
+      canaux: canaux.isEmpty ? [CanalVerification.telephone] : canaux,
+      compteEnAttente: res.data?['compteEnAttente'] == true,
+    );
+  }
+
+  @override
+  Future<void> activate({
+    required String identifiant,
+    required String code,
+    required String motDePasse,
+  }) async {
+    final res = await guardDio(
+      () => _dio.post<Map<String, dynamic>>(
+        ApiEndpoints.activation,
+        data: {
+          'identifiant': identifiant,
+          'code': code,
+          'motDePasse': motDePasse,
+        },
+      ),
+    );
+    await _saveTokens(res.data);
   }
 
   @override
@@ -72,13 +95,15 @@ class ApiAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<void> resendOtp({required String identifiant, required CanalVerification canal}) =>
-      guardDio(
-        () => _dio.post<void>(
-          ApiEndpoints.resendOtp,
-          data: {'identifiant': identifiant, 'canal': canal.api},
-        ),
-      );
+  Future<void> resendOtp({
+    required String identifiant,
+    required CanalVerification canal,
+  }) => guardDio(
+    () => _dio.post<void>(
+      ApiEndpoints.resendOtp,
+      data: {'identifiant': identifiant, 'canal': canal.api},
+    ),
+  );
 
   @override
   Future<void> logout() async {
@@ -92,7 +117,9 @@ class ApiAuthRepository implements AuthRepository {
           .post<void>(
             ApiEndpoints.logout,
             data: refresh == null ? null : {'refreshToken': refresh},
-            options: Options(headers: {if (access != null) 'Authorization': 'Bearer $access'}),
+            options: Options(
+              headers: {if (access != null) 'Authorization': 'Bearer $access'},
+            ),
           )
           .timeout(const Duration(seconds: 3));
     } on DioException {
@@ -120,7 +147,11 @@ class ApiAuthRepository implements AuthRepository {
   }) => guardDio(
     () => _dio.post<void>(
       ApiEndpoints.resetPassword,
-      data: {'identifiant': identifiant, 'code': code, 'motDePasse': newPassword},
+      data: {
+        'identifiant': identifiant,
+        'code': code,
+        'motDePasse': newPassword,
+      },
     ),
   );
 

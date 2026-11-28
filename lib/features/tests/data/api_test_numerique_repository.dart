@@ -79,7 +79,9 @@ class ApiTestNumeriqueRepository implements TestNumeriqueRepository {
   @override
   Future<List<TestNumerique>> listForCompetence(String competenceId) async {
     final tests = <TestNumerique>[];
-    for (final row in await _fetchList(ApiEndpoints.mobileTestsForCompetence(competenceId))) {
+    for (final row in await _fetchList(
+      ApiEndpoints.mobileTestsForCompetence(competenceId),
+    )) {
       if (row is! Map) continue;
       final test = TestNumerique.fromJson(Map<String, dynamic>.from(row));
       if (test.id.isNotEmpty) tests.add(test);
@@ -88,48 +90,41 @@ class ApiTestNumeriqueRepository implements TestNumeriqueRepository {
     final results = await listResults();
     return [
       for (final t in tests)
-        t.copyWith(lastResult: results.where((r) => r.testId == t.id).firstOrNull),
+        t.copyWith(
+          lastResult: results.where((r) => r.testId == t.id).firstOrNull,
+        ),
     ];
   }
 
+  /// Description du test (titre, durée, nombre de questions). La banque de questions n'est jamais
+  /// lue par le candidat : il reçoit ses questions au démarrage de la session.
   @override
   Future<TestNumerique> get(String id) async {
     final response = await guardDio(
       () => _dio.get<Map<String, dynamic>>(ApiEndpoints.mobileTest(id)),
     );
-    final test = TestNumerique.fromJson(response.data!);
-    final questions = <TestQuestion>[];
-    for (final row in await _fetchList(ApiEndpoints.mobileTestQuestions(id))) {
-      if (row is! Map) continue;
-      final question = TestQuestion.fromJson(Map<String, dynamic>.from(row));
-      final options = await _fetchList(
-        ApiEndpoints.mobileQuestionOptions(question.id),
-      );
-      questions.add(
-        TestQuestion(
-          id: question.id,
-          prompt: question.prompt,
-          type: question.type,
-          order: question.order,
-          options: options
-              .whereType<Map>()
-              .map((e) => TestOption.fromJson(Map<String, dynamic>.from(e)))
-              .toList(),
-        ),
-      );
-    }
-    questions.sort((a, b) => a.order.compareTo(b.order));
-    return test.copyWith(questions: questions);
+    return TestNumerique.fromJson(response.data!);
   }
 
   @override
-  Future<ResultatTest> submit(String testId, TestAnswers answers) async {
-    final userId = await requireCurrentUserId(_storage);
+  Future<SessionTest> startSession(String testId) async {
     final response = await guardDio(
       () => _dio.post<Map<String, dynamic>>(
-        ApiEndpoints.mobileTestResults(testId),
+        ApiEndpoints.mobileTestSessions(testId),
+      ),
+    );
+    return SessionTest.fromJson(response.data!, recueLe: DateTime.now());
+  }
+
+  @override
+  Future<ResultatTest> submitSession(
+    SessionTest session,
+    TestAnswers answers,
+  ) async {
+    final response = await guardDio(
+      () => _dio.post<Map<String, dynamic>>(
+        ApiEndpoints.mobileSessionAnswers(session.id),
         data: {
-          'citoyenId': userId,
           'reponses': {
             for (final entry in answers.byQuestion.entries)
               if (entry.value.optionIds.isNotEmpty)
@@ -138,7 +133,7 @@ class ApiTestNumeriqueRepository implements TestNumeriqueRepository {
         },
       ),
     );
-    return ResultatTest.fromJson({...response.data!, 'testId': testId});
+    return ResultatTest.fromJson({...?response.data, 'testId': session.testId});
   }
 
   @override

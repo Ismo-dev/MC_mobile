@@ -25,11 +25,8 @@ class AdminRouteGuard extends ConsumerWidget {
       ),
       data: (value) {
         final isSuperAdmin = value == 'SUPER_ADMIN';
-        final allowed = isSuperAdmin ||
-            (!superAdminOnly && value == 'ADMIN');
-        return allowed
-            ? child
-            : const ErrorView(error: ForbiddenFailure());
+        final allowed = isSuperAdmin || (!superAdminOnly && value == 'ADMIN');
+        return allowed ? child : const ErrorView(error: ForbiddenFailure());
       },
     );
   }

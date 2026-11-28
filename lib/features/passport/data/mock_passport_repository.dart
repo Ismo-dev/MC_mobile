@@ -29,7 +29,7 @@ class MockPassportRepository implements PassportRepository {
       'Commune III',
       'Commune IV',
       'Commune V',
-      'Commune VI'
+      'Commune VI',
     ],
     'r-kay': ['Kayes', 'Kita', 'Nioro du Sahel'],
     'r-kou': ['Koulikoro', 'Kati', 'Kalaban Coro'],
@@ -44,18 +44,19 @@ class MockPassportRepository implements PassportRepository {
   };
 
   static Citoyen _initial() => const Citoyen(
-        id: 'ci-1',
-        nom: 'Traoré',
-        prenom: 'Aminata',
-        sexe: Sexe.femme,
-        codePasseport: 'MC-7K4P-29',
-        disponibilite: Disponibilite.disponible,
-        commune: Commune(
-            id: 'r-bko-4',
-            nom: 'Commune IV',
-            regionId: 'r-bko',
-            regionNom: 'District de Bamako'),
-      );
+    id: 'ci-1',
+    nom: 'Traoré',
+    prenom: 'Aminata',
+    sexe: Sexe.femme,
+    codePasseport: 'MC-7K4P-29',
+    disponibilite: Disponibilite.disponible,
+    commune: Commune(
+      id: 'r-bko-4',
+      nom: 'Commune IV',
+      regionId: 'r-bko',
+      regionNom: 'District de Bamako',
+    ),
+  );
 
   static Citoyen _me = _initial();
 
@@ -65,25 +66,25 @@ class MockPassportRepository implements PassportRepository {
   Future<void> _latency([int ms = 300]) =>
       Future<void>.delayed(Duration(milliseconds: ms));
 
-  Citoyen _with(
-          {String? nom,
-          String? prenom,
-          Sexe? sexe,
-          bool setSexe = false,
-          String? photoUrl,
-          bool clearPhoto = false,
-          Disponibilite? dispo,
-          Commune? commune}) =>
-      _me = Citoyen(
-        id: _me.id,
-        nom: nom ?? _me.nom,
-        prenom: prenom ?? _me.prenom,
-        sexe: setSexe ? sexe : _me.sexe,
-        photoUrl: clearPhoto ? null : (photoUrl ?? _me.photoUrl),
-        codePasseport: _me.codePasseport,
-        disponibilite: dispo ?? _me.disponibilite,
-        commune: commune ?? _me.commune,
-      );
+  Citoyen _with({
+    String? nom,
+    String? prenom,
+    Sexe? sexe,
+    bool setSexe = false,
+    String? photoUrl,
+    bool clearPhoto = false,
+    Disponibilite? dispo,
+    Commune? commune,
+  }) => _me = Citoyen(
+    id: _me.id,
+    nom: nom ?? _me.nom,
+    prenom: prenom ?? _me.prenom,
+    sexe: setSexe ? sexe : _me.sexe,
+    photoUrl: clearPhoto ? null : (photoUrl ?? _me.photoUrl),
+    codePasseport: _me.codePasseport,
+    disponibilite: dispo ?? _me.disponibilite,
+    commune: commune ?? _me.commune,
+  );
 
   @override
   Future<Citoyen> getMine() async {
@@ -92,14 +93,21 @@ class MockPassportRepository implements PassportRepository {
   }
 
   @override
-  Future<Citoyen> updateProfile(
-      {required String nom, required String prenom, Sexe? sexe}) async {
+  Future<Citoyen> updateProfile({
+    required String nom,
+    required String prenom,
+    Sexe? sexe,
+  }) async {
     await _latency();
     if (nom.trim().isEmpty || prenom.trim().isEmpty) {
       throw ValidationFailure('Le nom et le prénom sont obligatoires.');
     }
     return _with(
-        nom: nom.trim(), prenom: prenom.trim(), sexe: sexe, setSexe: true);
+      nom: nom.trim(),
+      prenom: prenom.trim(),
+      sexe: sexe,
+      setSexe: true,
+    );
   }
 
   @override
@@ -110,15 +118,83 @@ class MockPassportRepository implements PassportRepository {
       for (var i = 0; i < names.length; i++) {
         if ('${r.id}-${i + 1}' == communeId) {
           return _with(
-              commune: Commune(
-                  id: communeId,
-                  nom: names[i],
-                  regionId: r.id,
-                  regionNom: r.nom));
+            commune: Commune(
+              id: communeId,
+              nom: names[i],
+              regionId: r.id,
+              regionNom: r.nom,
+            ),
+          );
         }
       }
     }
     throw const NotFoundFailure();
+  }
+
+  static final _quartiers = <String, List<QuartierVillage>>{};
+
+  @override
+  Future<List<QuartierVillage>> listQuartiers(String communeId) async {
+    await _latency();
+    return _quartiers.putIfAbsent(
+      communeId,
+      () => [
+        QuartierVillage(id: '$communeId-q1', nom: 'Badalabougou'),
+        QuartierVillage(id: '$communeId-q2', nom: 'Hamdallaye'),
+        QuartierVillage(id: '$communeId-q3', nom: 'Kalaban Coura'),
+      ],
+    );
+  }
+
+  @override
+  Future<QuartierVillage> proposerQuartier(
+    String communeId, {
+    required String nom,
+    required bool village,
+  }) async {
+    await _latency();
+    final q = QuartierVillage(
+      id: '$communeId-p${DateTime.now().millisecondsSinceEpoch}',
+      nom: nom.trim(),
+      village: village,
+      enAttente: true,
+    );
+    (_quartiers[communeId] ??= []).add(q);
+    return q;
+  }
+
+  @override
+  Future<Citoyen> updateQuartier(String quartierId) async {
+    await _latency();
+    final q = _quartiers.values
+        .expand((l) => l)
+        .where((e) => e.id == quartierId)
+        .firstOrNull;
+    if (q == null) throw const NotFoundFailure();
+    return _me = _me.copyWith(quartierId: q.id, quartierNom: q.nom);
+  }
+
+  @override
+  Future<Citoyen> updateDiaspora({
+    required String paysResidence,
+    String? territoireInterventionId,
+  }) async {
+    await _latency();
+    final region = _regions
+        .where((r) => r.id == territoireInterventionId)
+        .firstOrNull;
+    return _me = _me.copyWith(
+      paysResidence: paysResidence,
+      diaspora: paysResidence != 'ML',
+      territoireInterventionId: territoireInterventionId,
+      territoireInterventionNom: region?.nom,
+    );
+  }
+
+  @override
+  Future<Citoyen> updatePrestationsLocales(bool value) async {
+    await _latency();
+    return _me = _me.copyWith(prestationsLocales: value);
   }
 
   @override
@@ -128,16 +204,21 @@ class MockPassportRepository implements PassportRepository {
   }
 
   @override
-  Future<Citoyen> updatePhoto(PickedMedia media,
-      {void Function(double progress)? onProgress}) async {
+  Future<Citoyen> updatePhoto(
+    PickedMedia media, {
+    void Function(double progress)? onProgress,
+  }) async {
     await simulateUpload(
-        onProgress: onProgress, stepDelay: const Duration(milliseconds: 100));
+      onProgress: onProgress,
+      stepDelay: const Duration(milliseconds: 100),
+    );
     // Mode démo : la photo choisie est gardée en mémoire et s'affiche aussitôt dans le passeport.
     final bytes = media.bytes;
     return _with(
-        photoUrl: bytes == null
-            ? 'https://example.invalid/mock-photo.jpg'
-            : UriData.fromBytes(bytes, mimeType: 'image/jpeg').toString());
+      photoUrl: bytes == null
+          ? 'https://example.invalid/mock-photo.jpg'
+          : UriData.fromBytes(bytes, mimeType: 'image/jpeg').toString(),
+    );
   }
 
   @override
@@ -155,16 +236,19 @@ class MockPassportRepository implements PassportRepository {
   @override
   Future<List<Commune>> listCommunes(String regionId) async {
     await _latency(200);
-    final region = _regions.firstWhere((r) => r.id == regionId,
-        orElse: () => throw const NotFoundFailure());
+    final region = _regions.firstWhere(
+      (r) => r.id == regionId,
+      orElse: () => throw const NotFoundFailure(),
+    );
     final names = _communesByRegion[regionId]!;
     return [
       for (var i = 0; i < names.length; i++)
         Commune(
-            id: '$regionId-${i + 1}',
-            nom: names[i],
-            regionId: region.id,
-            regionNom: region.nom),
+          id: '$regionId-${i + 1}',
+          nom: names[i],
+          regionId: region.id,
+          regionNom: region.nom,
+        ),
     ];
   }
 
@@ -173,9 +257,10 @@ class MockPassportRepository implements PassportRepository {
     await _latency(400);
     // Démonstration : Bamako, Commune III.
     return const Commune(
-        id: 'r-bko-3',
-        nom: 'Commune III',
-        regionId: 'r-bko',
-        regionNom: 'District de Bamako');
+      id: 'r-bko-3',
+      nom: 'Commune III',
+      regionId: 'r-bko',
+      regionNom: 'District de Bamako',
+    );
   }
 }

@@ -25,9 +25,11 @@ void main() {
     expect(find.text('BONJOUR'), findsNothing);
     expect(find.text('Compte actif'), findsNothing);
     expect(find.text('Mon profil'), findsNothing);
-    expect(find.text('Votre espace'), findsOneWidget);
+    expect(find.text('Mon compte'), findsOneWidget);
+    expect(find.text('Espaces professionnels'), findsOneWidget);
+    expect(find.text('Administration'), findsWidgets);
+    await tester.scrollUntilVisible(find.text('Se déconnecter'), 200, scrollable: find.byType(Scrollable).first);
     expect(find.text('Application'), findsOneWidget);
-    expect(find.text('Administration'), findsOneWidget);
     expect(find.text('Se déconnecter'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

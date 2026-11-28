@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mlc_mobile/core/widgets/pill_tab_bar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mlc_mobile/core/errors/app_failure.dart';
 import 'package:mlc_mobile/core/utils/validators.dart';
@@ -14,7 +15,7 @@ class AccountSettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final account = ref.watch(accountProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Mon compte')),
+      appBar: const TitreBarre(title: 'Mon compte'),
       body: AsyncValueView<UserAccount>(
         value: account,
         onRetry: () => ref.invalidate(accountProvider),

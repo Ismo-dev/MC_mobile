@@ -1,5 +1,6 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:mlc_mobile/core/widgets/pill_tab_bar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mlc_mobile/app/config/app_config.dart';
 import 'package:mlc_mobile/core/errors/app_failure.dart';
@@ -29,8 +30,6 @@ class _CvScreenState extends ConsumerState<CvScreen> {
       final path = await FilePicker.saveFile(
         dialogTitle: 'Enregistrer mon CV',
         fileName: 'mon-cv.pdf',
-        type: FileType.custom,
-        allowedExtensions: const ['pdf'],
         bytes: bytes,
       );
       if (path != null && mounted) {
@@ -47,7 +46,7 @@ class _CvScreenState extends ConsumerState<CvScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Mon CV')),
+      appBar: const TitreBarre(title: 'Mon CV'),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [

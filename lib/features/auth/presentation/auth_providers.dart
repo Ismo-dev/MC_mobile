@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mlc_mobile/app/config/app_config.dart';
 import 'package:mlc_mobile/core/errors/app_failure.dart';
@@ -21,9 +22,13 @@ class VerificationEnCours {
     required this.identifiant,
     required this.canaux,
     required this.codeDejaEnvoye,
+    this.activation = false,
   });
   final String identifiant;
   final List<CanalVerification> canaux;
+
+  /// Vrai : le code sert à activer un compte créé pour la personne (écran « Activer mon compte »).
+  final bool activation;
 
   /// Vrai juste après l'inscription (le code vient de partir) ; faux depuis la connexion (on en redemande un).
   final bool codeDejaEnvoye;
@@ -37,7 +42,9 @@ class VerificationNotifier extends Notifier<VerificationEnCours?> {
 }
 
 final verificationProvider =
-    NotifierProvider<VerificationNotifier, VerificationEnCours?>(VerificationNotifier.new);
+    NotifierProvider<VerificationNotifier, VerificationEnCours?>(
+      VerificationNotifier.new,
+    );
 
 /// État d'une action d'authentification (login/register/logout) : loading / error / data.
 class AuthController extends AsyncNotifier<void> {
@@ -46,33 +53,67 @@ class AuthController extends AsyncNotifier<void> {
 
   Future<bool> login(String identifiant, String password) async {
     final ok = await _run(
-      () => ref.read(authRepositoryProvider).login(identifiant: identifiant, password: password),
+      () => ref
+          .read(authRepositoryProvider)
+          .login(identifiant: identifiant, password: password),
     );
     // Mot de passe correct mais compte non vérifié : on prépare l'écran du code.
     if (!ok && state.error is AccountNotVerifiedFailure) {
       final estEmail = identifiant.contains('@');
-      ref.read(verificationProvider.notifier).definir(VerificationEnCours(
-            identifiant: identifiant,
-            canaux: [estEmail ? CanalVerification.email : CanalVerification.telephone],
-            codeDejaEnvoye: false,
-          ));
+      ref
+          .read(verificationProvider.notifier)
+          .definir(
+            VerificationEnCours(
+              identifiant: identifiant,
+              canaux: [
+                estEmail
+                    ? CanalVerification.email
+                    : CanalVerification.telephone,
+              ],
+              codeDejaEnvoye: false,
+            ),
+          );
     }
     return ok;
   }
 
   /// Crée le compte (bloqué). Succès = l'écran du code doit s'ouvrir ; aucune session n'est ouverte.
   Future<bool> register(RegisterData data) async {
-    List<CanalVerification> canaux = const [];
+    RegisterResult? resultat;
     final ok = await _run(() async {
-      canaux = await ref.read(authRepositoryProvider).register(data);
+      resultat = await ref.read(authRepositoryProvider).register(data);
     }, ouvreSession: false);
-    if (ok) {
-      ref.read(verificationProvider.notifier).definir(VerificationEnCours(
-            identifiant: data.telephone,
-            canaux: canaux,
-            codeDejaEnvoye: true,
-          ));
+    if (ok && resultat != null) {
+      ref
+          .read(verificationProvider.notifier)
+          .definir(
+            VerificationEnCours(
+              identifiant: data.telephone,
+              canaux: resultat!.canaux,
+              codeDejaEnvoye: true,
+              activation: resultat!.compteEnAttente,
+            ),
+          );
     }
+    return ok;
+  }
+
+  /// « Activer mon compte » : code reçu + mot de passe choisi ; la session s'ouvre.
+  Future<bool> activer({
+    required String identifiant,
+    required String code,
+    required String motDePasse,
+  }) async {
+    final ok = await _run(
+      () => ref
+          .read(authRepositoryProvider)
+          .activate(
+            identifiant: identifiant,
+            code: code,
+            motDePasse: motDePasse,
+          ),
+    );
+    if (ok) ref.read(verificationProvider.notifier).effacer();
     return ok;
   }
 
@@ -82,20 +123,31 @@ class AuthController extends AsyncNotifier<void> {
     required CanalVerification canal,
     required String code,
   }) async {
-    final ok = await _run(() => ref
-        .read(authRepositoryProvider)
-        .verifyOtp(identifiant: identifiant, canal: canal, code: code));
+    final ok = await _run(
+      () => ref
+          .read(authRepositoryProvider)
+          .verifyOtp(identifiant: identifiant, canal: canal, code: code),
+    );
     if (ok) ref.read(verificationProvider.notifier).effacer();
     return ok;
   }
 
+  /// La session locale se ferme tout de suite ; la révocation côté serveur se termine en arrière-plan
+  /// (elle a déjà lu les jetons au moment de son lancement).
   Future<void> logout() async {
-    // D'abord le serveur (il reçoit encore le jeton), ensuite la session locale.
-    await ref.read(authRepositoryProvider).logout();
+    final serveur = ref.read(authRepositoryProvider).logout();
     await ref.read(sessionProvider.notifier).expire();
+    try {
+      await serveur;
+    } catch (_) {
+      // Serveur injoignable : la session locale est déjà fermée.
+    }
   }
 
-  Future<bool> _run(Future<void> Function() action, {bool ouvreSession = true}) async {
+  Future<bool> _run(
+    Future<void> Function() action, {
+    bool ouvreSession = true,
+  }) async {
     state = const AsyncLoading();
     state = await AsyncValue.guard(action);
     if (state.hasError) return false;

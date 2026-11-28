@@ -13,9 +13,11 @@ class ApiParcoursValidationRepository implements ParcoursValidationRepository {
 
   @override
   Future<ParcoursValidation> get(String citoyenCompetenceId) async {
-    final res = await guardDio(() => _dio.get<Map<String, dynamic>>(
-          ApiEndpoints.parcoursValidation(citoyenCompetenceId),
-        ));
+    final res = await guardDio(
+      () => _dio.get<Map<String, dynamic>>(
+        ApiEndpoints.parcoursValidation(citoyenCompetenceId),
+      ),
+    );
     final data = res.data;
     if (data == null) throw NotFoundFailure();
     return ParcoursValidation.fromJson(data);
@@ -29,9 +31,15 @@ class ApiParcoursValidationRepository implements ParcoursValidationRepository {
   }) async {
     final type = modalite.typeDemande;
     if (type == null) throw ValidationFailure();
-    await guardDio(() => _dio.post<dynamic>(
-          '/api/v1/evaluateur/demandes',
-          data: {'citoyenCompetenceId': citoyenCompetenceId, 'type': type, 'centreId': centreId},
-        ));
+    await guardDio(
+      () => _dio.post<dynamic>(
+        '/api/v1/evaluateur/demandes',
+        data: {
+          'citoyenCompetenceId': citoyenCompetenceId,
+          'type': type,
+          'centreId': centreId,
+        },
+      ),
+    );
   }
 }

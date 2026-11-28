@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mlc_mobile/core/widgets/pill_tab_bar.dart';
 import 'package:mlc_mobile/app/theme/app_colors.dart';
 import 'package:mlc_mobile/core/widgets/app_card.dart';
 import 'package:mlc_mobile/core/widgets/app_icons.dart';
@@ -7,7 +8,7 @@ class TermsScreen extends StatelessWidget {
   const TermsScreen({super.key});
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Conditions d’utilisation')),
+    appBar: const TitreBarre(title: 'Conditions d’utilisation'),
     body: ListView(
       padding: const EdgeInsets.all(20),
       children: const [

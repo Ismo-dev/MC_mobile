@@ -17,14 +17,22 @@ Future<bool> confirmDialog(
     builder: (ctx) => AlertDialog(
       backgroundColor: AppColors.card,
       surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.card + 4)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.card + 4),
+      ),
       title: Text(title, style: Theme.of(ctx).textTheme.titleLarge),
       content: Text(message),
       actions: [
-        TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: Text(cancelLabel)),
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(false),
+          child: Text(cancelLabel),
+        ),
         FilledButton(
           style: FilledButton.styleFrom(
-            minimumSize: const Size(0, 44), // le thème impose une largeur infinie : inadapté aux actions
+            minimumSize: const Size(
+              0,
+              44,
+            ), // le thème impose une largeur infinie : inadapté aux actions
             backgroundColor: destructive ? AppColors.error : null,
           ),
           onPressed: () => Navigator.of(ctx).pop(true),
@@ -37,14 +45,22 @@ Future<bool> confirmDialog(
 }
 
 /// Bottom sheet standard (filtres, envoi d'une demande...). Gère clavier et zones sûres.
-Future<T?> showAppBottomSheet<T>(BuildContext context, {required WidgetBuilder builder}) {
+Future<T?> showAppBottomSheet<T>(
+  BuildContext context, {
+  required WidgetBuilder builder,
+}) {
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
     builder: (ctx) => SafeArea(
       child: Padding(
-        padding: EdgeInsets.fromLTRB(16, 0, 16, MediaQuery.of(ctx).viewInsets.bottom + 16),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          0,
+          16,
+          MediaQuery.of(ctx).viewInsets.bottom + 16,
+        ),
         child: builder(ctx),
       ),
     ),

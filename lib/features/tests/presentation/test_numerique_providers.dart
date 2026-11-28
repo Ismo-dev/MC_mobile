@@ -21,12 +21,15 @@ final testsProvider = FutureProvider.autoDispose<List<TestNumerique>>((ref) {
   ref.watch(testsRevisionProvider);
   return ref.watch(testNumeriqueRepositoryProvider).list(size: 20);
 });
+
 /// Tests proposés pour une compétence (affichés dans la fiche compétence).
 final testsForCompetenceProvider = FutureProvider.autoDispose
     .family<List<TestNumerique>, String>((ref, competenceId) {
-  ref.watch(testsRevisionProvider);
-  return ref.watch(testNumeriqueRepositoryProvider).listForCompetence(competenceId);
-});
+      ref.watch(testsRevisionProvider);
+      return ref
+          .watch(testNumeriqueRepositoryProvider)
+          .listForCompetence(competenceId);
+    });
 final testDetailProvider = FutureProvider.autoDispose
     .family<TestNumerique, String>(
       (ref, id) => ref.watch(testNumeriqueRepositoryProvider).get(id),
@@ -38,17 +41,23 @@ final testResultsProvider = FutureProvider.autoDispose<List<ResultatTest>>((
   return ref.watch(testNumeriqueRepositoryProvider).listResults();
 });
 
+/// Passage en cours : la session (questions tirées, échéance), la question affichée et les réponses.
 class TestRun {
   const TestRun({
-    required this.testId,
+    required this.session,
     this.index = 0,
     this.answers = const {},
   });
-  final String testId;
+  final SessionTest session;
   final int index;
   final Map<String, TestAnswer> answers;
+
+  String get testId => session.testId;
+  int get repondues =>
+      answers.values.where((a) => a.optionIds.isNotEmpty).length;
+
   TestRun copyWith({int? index, Map<String, TestAnswer>? answers}) => TestRun(
-    testId: testId,
+    session: session,
     index: index ?? this.index,
     answers: answers ?? this.answers,
   );

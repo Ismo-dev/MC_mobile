@@ -8,5 +8,8 @@ enum ValidationStatut {
   final String label;
 
   static ValidationStatut fromApi(String v) =>
-      ValidationStatut.values.firstWhere((e) => e.apiCode == v, orElse: () => ValidationStatut.enAttente);
+      ValidationStatut.values.firstWhere(
+        (e) => e.apiCode == v,
+        orElse: () => ValidationStatut.enAttente,
+      );
 }

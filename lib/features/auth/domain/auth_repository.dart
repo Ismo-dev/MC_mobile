@@ -42,13 +42,32 @@ enum CanalVerification {
   }
 }
 
+/// Résultat d'une inscription.
+class RegisterResult {
+  const RegisterResult({required this.canaux, this.compteEnAttente = false});
+
+  /// Contacts à vérifier par un code.
+  final List<CanalVerification> canaux;
+
+  /// Vrai si un compte avait déjà été créé pour ce numéro (par un agent, une organisation ou un import) :
+  /// le code reçu sert alors à l'activer (« Activer mon compte »), et la personne choisit son mot de passe.
+  final bool compteEnAttente;
+}
+
 abstract interface class AuthRepository {
   /// [identifiant] = téléphone ou email. Enregistre les jetons en stockage sécurisé.
   Future<void> login({required String identifiant, required String password});
 
   /// Crée le compte (bloqué) et renvoie les contacts à vérifier. Aucune session n'est ouverte :
   /// elle démarre avec [verifyOtp].
-  Future<List<CanalVerification>> register(RegisterData data);
+  Future<RegisterResult> register(RegisterData data);
+
+  /// Active un compte créé pour la personne : le code reçu vaut consentement ; ouvre la session.
+  Future<void> activate({
+    required String identifiant,
+    required String code,
+    required String motDePasse,
+  });
 
   /// Vérifie le téléphone ou l'e-mail avec le code reçu, ouvre le compte et enregistre les jetons.
   Future<void> verifyOtp({
@@ -58,10 +77,14 @@ abstract interface class AuthRepository {
   });
 
   /// Nouveau code (le serveur impose une minute entre deux envois).
-  Future<void> resendOtp({required String identifiant, required CanalVerification canal});
+  Future<void> resendOtp({
+    required String identifiant,
+    required CanalVerification canal,
+  });
 
   Future<void> logout();
   Future<void> requestPasswordReset(String identifiant);
+
   /// [identifiant] = téléphone ou email saisi à l'étape « mot de passe oublié » (le serveur en a besoin pour retrouver le compte).
   Future<void> resetPassword({
     required String identifiant,

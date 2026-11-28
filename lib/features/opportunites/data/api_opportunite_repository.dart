@@ -10,15 +10,20 @@ class ApiOpportuniteRepository implements OpportuniteRepository {
   const ApiOpportuniteRepository(this._dio);
   final Dio _dio;
 
-  bool _affichable(Opportunite item) => item.isVisible && item.type != OpportuniteType.insertion;
+  bool _affichable(Opportunite item) =>
+      item.isVisible && item.type != OpportuniteType.insertion;
 
   /// Liste « pour moi » (citoyen) : déjà triée par proximité. Repli sur la liste publique sinon.
   Future<List<Opportunite>> _all() async {
     try {
-      final response = await guardDio(() => _dio.get<dynamic>(ApiEndpoints.mobileOpportunitiesForMe));
+      final response = await guardDio(
+        () => _dio.get<dynamic>(ApiEndpoints.mobileOpportunitiesForMe),
+      );
       return pageItems(response.data)
           .whereType<Map>()
-          .map((item) => Opportunite.fromPourMoi(Map<String, dynamic>.from(item)))
+          .map(
+            (item) => Opportunite.fromPourMoi(Map<String, dynamic>.from(item)),
+          )
           .where(_affichable)
           .toList();
     } on ForbiddenFailure {
@@ -26,7 +31,9 @@ class ApiOpportuniteRepository implements OpportuniteRepository {
     } on NotFoundFailure {
       // Serveur sans la route « pour moi ».
     }
-    final response = await guardDio(() => _dio.get<dynamic>(ApiEndpoints.mobileOpportunities));
+    final response = await guardDio(
+      () => _dio.get<dynamic>(ApiEndpoints.mobileOpportunities),
+    );
     return pageItems(response.data)
         .whereType<Map>()
         .map((item) => Opportunite.fromJson(Map<String, dynamic>.from(item)))
@@ -80,7 +87,10 @@ class ApiOpportuniteRepository implements OpportuniteRepository {
     await guardDio(
       () => _dio.post<dynamic>(
         ApiEndpoints.mobileOpportunityApply(id),
-        data: {if (message != null && message.trim().isNotEmpty) 'message': message.trim()},
+        data: {
+          if (message != null && message.trim().isNotEmpty)
+            'message': message.trim(),
+        },
       ),
     );
   }

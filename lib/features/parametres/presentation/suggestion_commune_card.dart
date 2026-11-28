@@ -14,12 +14,17 @@ import 'package:mlc_mobile/features/parametres/presentation/settings_providers.d
 
 /// « Vous semblez être à X. En faire votre commune ? » — le citoyen confirme ou garde sa commune.
 class SuggestionCommuneCard extends ConsumerStatefulWidget {
-  const SuggestionCommuneCard({super.key, required this.suggestion, this.communeActuelle});
+  const SuggestionCommuneCard({
+    super.key,
+    required this.suggestion,
+    this.communeActuelle,
+  });
   final SuggestionCommune suggestion;
   final String? communeActuelle;
 
   @override
-  ConsumerState<SuggestionCommuneCard> createState() => _SuggestionCommuneCardState();
+  ConsumerState<SuggestionCommuneCard> createState() =>
+      _SuggestionCommuneCardState();
 }
 
 class _SuggestionCommuneCardState extends ConsumerState<SuggestionCommuneCard> {
@@ -29,10 +34,19 @@ class _SuggestionCommuneCardState extends ConsumerState<SuggestionCommuneCard> {
     setState(() => _busy = true);
     try {
       final repo = ref.read(localisationRepositoryProvider);
-      accepter ? await repo.accepter(widget.suggestion.id) : await repo.refuser(widget.suggestion.id);
-      ref..invalidate(maLocalisationProvider)..invalidate(passportProvider);
+      accepter
+          ? await repo.accepter(widget.suggestion.id)
+          : await repo.refuser(widget.suggestion.id);
+      ref
+        ..invalidate(maLocalisationProvider)
+        ..invalidate(passportProvider);
       if (mounted) {
-        showSuccess(context, accepter ? 'Votre commune est mise à jour.' : 'Vous gardez votre commune.');
+        showSuccess(
+          context,
+          accepter
+              ? 'Votre commune est mise à jour.'
+              : 'Vous gardez votre commune.',
+        );
       }
     } catch (e) {
       if (mounted) showError(context, failureMessage(e));
@@ -47,31 +61,43 @@ class _SuggestionCommuneCardState extends ConsumerState<SuggestionCommuneCard> {
     final actuelle = widget.communeActuelle;
     return AppCard(
       accentColor: AppColors.green,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(children: [
-          const Icon(Icons.place_outlined, color: AppColors.green),
-          const SizedBox(width: 8),
-          Expanded(child: Text('Avez-vous changé de commune ?', style: text.titleSmall)),
-        ]),
-        const SizedBox(height: 6),
-        Text(
-          'Vous semblez être à ${widget.suggestion.libelle}.'
-          '${actuelle != null ? ' Votre commune actuelle est $actuelle.' : ''}',
-          style: text.bodyMedium,
-        ),
-        const SizedBox(height: 12),
-        AppButton(
-          label: 'Oui, c’est ma nouvelle commune',
-          isLoading: _busy,
-          onPressed: () => _repondre(true),
-        ),
-        const SizedBox(height: 8),
-        AppButton(
-          label: actuelle != null ? 'Non, je garde $actuelle' : 'Non, pas maintenant',
-          variant: AppButtonVariant.secondary,
-          onPressed: _busy ? null : () => _repondre(false),
-        ),
-      ]),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.place_outlined, color: AppColors.green),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Avez-vous changé de commune ?',
+                  style: text.titleSmall,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Vous semblez être à ${widget.suggestion.libelle}.'
+            '${actuelle != null ? ' Votre commune actuelle est $actuelle.' : ''}',
+            style: text.bodyMedium,
+          ),
+          const SizedBox(height: 12),
+          AppButton(
+            label: 'Oui, c’est ma nouvelle commune',
+            isLoading: _busy,
+            onPressed: () => _repondre(true),
+          ),
+          const SizedBox(height: 8),
+          AppButton(
+            label: actuelle != null
+                ? 'Non, je garde $actuelle'
+                : 'Non, pas maintenant',
+            variant: AppButtonVariant.secondary,
+            onPressed: _busy ? null : () => _repondre(false),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -84,10 +110,12 @@ class SuggestionCommuneBandeau extends ConsumerStatefulWidget {
   const SuggestionCommuneBandeau({super.key});
 
   @override
-  ConsumerState<SuggestionCommuneBandeau> createState() => _SuggestionCommuneBandeauState();
+  ConsumerState<SuggestionCommuneBandeau> createState() =>
+      _SuggestionCommuneBandeauState();
 }
 
-class _SuggestionCommuneBandeauState extends ConsumerState<SuggestionCommuneBandeau> {
+class _SuggestionCommuneBandeauState
+    extends ConsumerState<SuggestionCommuneBandeau> {
   @override
   void initState() {
     super.initState();
@@ -103,8 +131,14 @@ class _SuggestionCommuneBandeauState extends ConsumerState<SuggestionCommuneBand
       if (!loc.gpsConsenti || loc.suggestion != null) return;
       // Pas de demande de permission ici : l'application ne dérange pas à l'ouverture.
       final p = await lirePositionUneFois(demanderPermission: false);
-      final d = await ref.read(localisationRepositoryProvider).detecter(p.latitude, p.longitude);
-      if (d.resultat == ResultatDetection.suggestionCreee) ref..invalidate(maLocalisationProvider)..invalidate(passportProvider);
+      final d = await ref
+          .read(localisationRepositoryProvider)
+          .detecter(p.latitude, p.longitude);
+      if (d.resultat == ResultatDetection.suggestionCreee) {
+        ref
+          ..invalidate(maLocalisationProvider)
+          ..invalidate(passportProvider);
+      }
     } catch (_) {
       // GPS indisponible ou refusé : l'application fonctionne normalement, sans détection.
     }
@@ -112,7 +146,9 @@ class _SuggestionCommuneBandeauState extends ConsumerState<SuggestionCommuneBand
 
   @override
   Widget build(BuildContext context) {
-    if (ref.watch(currentRoleProvider).value != 'CITOYEN') return const SizedBox.shrink();
+    if (ref.watch(currentRoleProvider).value != 'CITOYEN') {
+      return const SizedBox.shrink();
+    }
     final loc = ref.watch(maLocalisationProvider).asData?.value;
     final s = loc?.suggestion;
     return AnimatedSwitcher(
@@ -122,7 +158,10 @@ class _SuggestionCommuneBandeauState extends ConsumerState<SuggestionCommuneBand
           : Padding(
               key: ValueKey(s.id),
               padding: const EdgeInsets.only(bottom: 16),
-              child: SuggestionCommuneCard(suggestion: s, communeActuelle: loc?.communeNom),
+              child: SuggestionCommuneCard(
+                suggestion: s,
+                communeActuelle: loc?.communeNom,
+              ),
             ),
     );
   }

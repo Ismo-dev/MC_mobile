@@ -39,6 +39,7 @@ class AppIcons {
   static const add = Icons.add_rounded;
   static const back = Icons.arrow_back_rounded;
   static const chevron = Icons.chevron_right_rounded;
+  static const key = Icons.key_rounded;
   static const copy = Icons.copy_rounded;
   static const visible = Icons.visibility_outlined;
   static const hidden = Icons.visibility_off_outlined;

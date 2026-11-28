@@ -1,4 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:mlc_mobile/core/widgets/app_button.dart';
+import 'package:mlc_mobile/core/widgets/field_label.dart';
+import 'package:mlc_mobile/core/widgets/choice_sheet_field.dart';
+import 'package:mlc_mobile/app/theme/app_tokens.dart';
+import 'package:mlc_mobile/core/widgets/app_page.dart';
+import 'package:mlc_mobile/core/widgets/pill_tab_bar.dart';
+import 'package:mlc_mobile/core/widgets/state_views.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mlc_mobile/core/errors/app_failure.dart';
@@ -51,12 +58,12 @@ class _TalentsSearchScreenState extends ConsumerState<TalentsSearchScreen> {
     final filters = ref.watch(talentFiltersProvider);
     final requested = ref.watch(talentSearchRequestedProvider);
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Recherche de talents'),
+      appBar: TitreBarre(
+        title: 'Talents',
         actions: [
-          IconButton(
+          RoundIconButton(
             tooltip: 'Filtres',
-            icon: const Icon(AppIcons.filter),
+            icon: AppIcons.filter,
             onPressed: _filters,
           ),
         ],
@@ -64,7 +71,12 @@ class _TalentsSearchScreenState extends ConsumerState<TalentsSearchScreen> {
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpace.gutter,
+              4,
+              AppSpace.gutter,
+              8,
+            ),
             child: Row(
               children: [
                 Expanded(
@@ -73,16 +85,22 @@ class _TalentsSearchScreenState extends ConsumerState<TalentsSearchScreen> {
                     textInputAction: TextInputAction.search,
                     onSubmitted: _runSearch,
                     decoration: const InputDecoration(
-                      labelText: 'Compétence ou métier',
-                      hintText: 'Ex. soudure, couture, solaire',
+                      hintText: 'Compétence ou métier : soudure, couture…',
                       prefixIcon: Icon(AppIcons.search),
-                      border: OutlineInputBorder(),
                     ),
                   ),
                 ),
                 const SizedBox(width: 8),
                 IconButton.filled(
                   tooltip: 'Rechercher',
+                  style: IconButton.styleFrom(
+                    backgroundColor: AppColors.green,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(56, 56),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
                   onPressed: () => _runSearch(_query.text),
                   icon: const Icon(AppIcons.search),
                 ),
@@ -90,7 +108,10 @@ class _TalentsSearchScreenState extends ConsumerState<TalentsSearchScreen> {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.gutter,
+              vertical: 4,
+            ),
             child: Row(
               children: [
                 Expanded(
@@ -114,15 +135,20 @@ class _TalentsSearchScreenState extends ConsumerState<TalentsSearchScreen> {
           ),
           Expanded(
             child: !requested
-                ? const Center(
-                    child: Text(
-                      'Recherchez un métier ou une compétence pour voir les profils anonymisés.',
-                    ),
+                ? const EmptyView(
+                    icon: AppIcons.talents,
+                    title: 'Trouvez vos talents',
+                    message:
+                        'Cherchez un métier ou une compétence. Les profils restent anonymes '
+                        'jusqu’à ce que la personne accepte votre demande de mise en relation.',
                   )
                 : PaginatedListView<TalentSummary>(
                     key: ValueKey(filters),
                     pageSize: 20,
-                    emptyMessage: 'Aucun profil ne correspond à ces critères.',
+                    emptyTitle: 'Aucun profil trouvé',
+                    emptyMessage:
+                        'Élargissez la région ou essayez un métier voisin.',
+                    emptyIcon: AppIcons.notFound,
                     fetchPage: (page, size) async {
                       await Future<void>.delayed(
                         const Duration(milliseconds: 400),
@@ -262,29 +288,19 @@ class _TalentFilterSheetState extends ConsumerState<_TalentFilterSheet> {
                   ),
                 ],
               ),
-              data: (regions) => DropdownButtonFormField<String>(
-                initialValue: _regionId ?? '',
-                decoration: const InputDecoration(labelText: 'Région'),
-                items: [
-                  const DropdownMenuItem(
-                    value: '',
-                    child: Text('Toutes les régions'),
-                  ),
-                  for (final region in regions)
-                    DropdownMenuItem(
-                      value: region.id,
-                      child: Text(region.label),
-                    ),
-                ],
-                onChanged: (value) => setState(
-                  () =>
-                      _regionId = value == null || value.isEmpty ? null : value,
-                ),
+              data: (regions) => ChoiceSheetField<String>(
+                label: 'Région',
+                options: ['', for (final r in regions) r.id],
+                labelOf: (id) => id.isEmpty
+                    ? 'Toutes les régions'
+                    : regions.firstWhere((r) => r.id == id).label,
+                selected: _regionId ?? '',
+                onChanged: (id) =>
+                    setState(() => _regionId = id.isEmpty ? null : id),
               ),
             ),
         const SizedBox(height: 16),
-        const Text('Disponibilité'),
-        const SizedBox(height: 8),
+        const FieldLabel('Disponibilité'),
         FilterChips<TalentAvailability>(
           options: TalentAvailability.values,
           labelOf: (v) => v.label,
@@ -293,8 +309,7 @@ class _TalentFilterSheetState extends ConsumerState<_TalentFilterSheet> {
           onChanged: (v) => setState(() => _availability = v),
         ),
         const SizedBox(height: 16),
-        const Text('Niveau minimum'),
-        const SizedBox(height: 8),
+        const FieldLabel('Niveau minimum'),
         FilterChips<Niveau>(
           options: Niveau.values,
           labelOf: (v) => v.label,
@@ -303,7 +318,8 @@ class _TalentFilterSheetState extends ConsumerState<_TalentFilterSheet> {
           onChanged: (v) => setState(() => _level = v),
         ),
         const SizedBox(height: 20),
-        FilledButton(
+        AppButton(
+          label: 'Appliquer',
           onPressed: () {
             final old = widget.initial;
             Navigator.pop(
@@ -318,7 +334,6 @@ class _TalentFilterSheetState extends ConsumerState<_TalentFilterSheet> {
               ),
             );
           },
-          child: const Text('Appliquer'),
         ),
       ],
     ),

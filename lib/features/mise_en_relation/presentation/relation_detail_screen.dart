@@ -1,4 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:mlc_mobile/features/admin/presentation/admin_providers.dart';
+import 'package:mlc_mobile/app/theme/app_tokens.dart';
+import 'package:mlc_mobile/core/widgets/app_banner.dart';
+import 'package:mlc_mobile/core/widgets/app_list_tile.dart';
+import 'package:mlc_mobile/core/widgets/app_page.dart';
+import 'package:mlc_mobile/core/widgets/stamp_badge.dart';
+import 'package:mlc_mobile/features/mise_en_relation/presentation/relation_widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mlc_mobile/app/theme/app_colors.dart';
 import 'package:mlc_mobile/core/errors/app_failure.dart';
@@ -7,9 +15,7 @@ import 'package:mlc_mobile/core/widgets/app_button.dart';
 import 'package:mlc_mobile/core/widgets/app_card.dart';
 import 'package:mlc_mobile/core/widgets/app_dialogs.dart';
 import 'package:mlc_mobile/core/widgets/app_icons.dart';
-import 'package:mlc_mobile/core/widgets/info_row.dart';
 import 'package:mlc_mobile/core/widgets/state_views.dart';
-import 'package:mlc_mobile/core/widgets/status_badge.dart';
 import 'package:mlc_mobile/features/mise_en_relation/domain/mise_en_relation_models.dart';
 import 'package:mlc_mobile/features/mise_en_relation/presentation/mise_en_relation_providers.dart';
 
@@ -23,123 +29,135 @@ class RelationDetailScreen extends ConsumerWidget {
       return const Scaffold(body: ErrorView(error: NotFoundFailure()));
     }
     final value = ref.watch(relationDetailProvider(relationId));
-    return Scaffold(
-      appBar: AppBar(title: const Text('Demande de mise en relation')),
-      body: AsyncValueView<MiseEnRelation>(
-        value: value,
-        onRetry: () => ref.invalidate(relationDetailProvider(relationId)),
-        data: (item) {
-          final accepted = item.status == RelationStatus.acceptee;
-          final contact = accepted ? item.contact : null;
-          final name = accepted
-              ? (item.senderName ?? item.recipientName)
-              : null;
-          return ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              AppCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        const Icon(AppIcons.lock, color: AppColors.green),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            name?.isNotEmpty == true
-                                ? name!
-                                : 'Profil anonymisé',
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
+    return value.when(
+      loading: () =>
+          Scaffold(appBar: AppBar(), body: const LoadingView(lines: 2)),
+      error: (e, _) => Scaffold(
+        appBar: AppBar(),
+        body: ErrorView(
+          error: e,
+          onRetry: () => ref.invalidate(relationDetailProvider(relationId)),
+        ),
+      ),
+      data: (item) {
+        final text = Theme.of(context).textTheme;
+        final accepted = item.status == RelationStatus.acceptee;
+        final contact = accepted ? item.contact : null;
+        // Le citoyen reçoit les demandes ; l'organisation les envoie.
+        final recue = ref.watch(currentRoleProvider).value != 'ORGANISATION';
+        final nom = interlocuteur(item, recue: recue);
+        return AppPage(
+          title: nom,
+          subtitle: 'Demande du ${formatDateFr(item.requestedAt)}',
+          bottomBar: item.status == RelationStatus.enAttente
+              ? BottomActionBar(
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: AppButton(
+                          label: 'Refuser',
+                          variant: AppButtonVariant.secondary,
+                          onPressed: () =>
+                              _respond(context, ref, relationId, false),
                         ),
-                        StatusBadge(
-                          label: item.status.label,
-                          tone: accepted ? BadgeTone.success : BadgeTone.accent,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      item.message,
-                      style: Theme.of(context).textTheme.bodyLarge
-                          ?.copyWith(height: 1.5),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-              AppCard(
-                child: Column(
-                  children: [
-                    InfoRow(
-                      icon: AppIcons.calendar,
-                      label: 'Demande reçue',
-                      value: formatDateFr(item.requestedAt),
-                    ),
-                    if (item.respondedAt != null)
-                      InfoRow(
-                        icon: AppIcons.selected,
-                        label: 'Réponse',
-                        value: formatDateFr(item.respondedAt!),
                       ),
-                  ],
+                      const SizedBox(width: AppSpace.sm),
+                      Expanded(
+                        child: AppButton(
+                          label: 'Accepter',
+                          icon: AppIcons.check,
+                          onPressed: () =>
+                              _respond(context, ref, relationId, true),
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              : null,
+          slivers: [
+            SliverBody(
+              children: [
+                StampBadge(
+                  large: true,
+                  label: item.status.label,
+                  icon: relationIcon(item.status),
+                  tone: relationTone(item.status),
                 ),
-              ),
-              if (accepted && contact != null) ...[
-                const SizedBox(height: 16),
                 AppCard(
-                  child: Column(
+                  child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        'Coordonnées transmises',
-                        style: Theme.of(context).textTheme.titleSmall,
+                      const Icon(
+                        Icons.format_quote_rounded,
+                        color: AppColors.gold,
+                        size: 28,
                       ),
-                      if (contact.telephone?.isNotEmpty == true)
-                        ListTile(
-                          leading: const Icon(AppIcons.phone),
-                          title: Text(contact.telephone!),
-                        ),
-                      if (contact.email?.isNotEmpty == true)
-                        ListTile(
-                          leading: const Icon(AppIcons.email),
-                          title: Text(contact.email!),
-                        ),
-                      if (contact.isEmpty)
-                        const Text('Aucune coordonnée fournie.'),
+                      const SizedBox(width: AppSpace.xs),
+                      Expanded(
+                        child: Text(item.message, style: text.bodyLarge),
+                      ),
                     ],
                   ),
                 ),
-              ] else if (accepted)
-                const Padding(
-                  padding: EdgeInsets.only(top: 16),
-                  child: AppCard(
-                    child: Text(
-                      'Demande acceptée, aucune coordonnée fournie par le serveur.',
-                    ),
+                if (item.status == RelationStatus.enAttente)
+                  const InfoBanner(
+                    tone: InfoTone.accent,
+                    icon: Icons.shield_outlined,
+                    message:
+                        'Si vous acceptez, l’organisation verra votre nom, votre téléphone et votre e-mail. '
+                        'Si vous refusez, elle ne saura rien de plus sur vous.',
                   ),
-                ),
-              if (item.status == RelationStatus.enAttente) ...[
-                const SizedBox(height: 24),
-                AppButton(
-                  label: 'Accepter la demande',
-                  icon: AppIcons.check,
-                  onPressed: () => _respond(context, ref, relationId, true),
-                ),
-                const SizedBox(height: 10),
-                AppButton(
-                  label: 'Refuser',
-                  icon: AppIcons.close,
-                  variant: AppButtonVariant.secondary,
-                  onPressed: () => _respond(context, ref, relationId, false),
-                ),
+                if (accepted && contact != null && !contact.isEmpty)
+                  AppListGroup(
+                    title: 'Coordonnées',
+                    children: [
+                      if (contact.telephone?.isNotEmpty == true)
+                        AppListTile(
+                          icon: AppIcons.phone,
+                          title: contact.telephone!,
+                          subtitle: 'Toucher pour copier',
+                          trailing: const Icon(
+                            AppIcons.copy,
+                            color: AppColors.muted,
+                            size: 20,
+                          ),
+                          onTap: () => _copier(context, contact.telephone!),
+                        ),
+                      if (contact.email?.isNotEmpty == true)
+                        AppListTile(
+                          icon: AppIcons.email,
+                          title: contact.email!,
+                          subtitle: 'Toucher pour copier',
+                          trailing: const Icon(
+                            AppIcons.copy,
+                            color: AppColors.muted,
+                            size: 20,
+                          ),
+                          onTap: () => _copier(context, contact.email!),
+                        ),
+                    ],
+                  )
+                else if (accepted)
+                  const InfoBanner(
+                    message: 'Demande acceptée. Aucune coordonnée n’a été transmise.',
+                  ),
+                if (item.respondedAt != null)
+                  Text(
+                    'Réponse le ${formatDateFr(item.respondedAt!)}',
+                    style: text.bodySmall?.copyWith(color: AppColors.muted),
+                  ),
               ],
-            ],
-          );
-        },
-      ),
+            ),
+          ],
+        );
+      },
     );
+  }
+
+  void _copier(BuildContext context, String valeur) {
+    Clipboard.setData(ClipboardData(text: valeur));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Copié.')));
   }
 
   Future<void> _respond(

@@ -27,7 +27,10 @@ class _UnusedTestRepository implements TestNumeriqueRepository {
       throw UnimplementedError();
 
   @override
-  Future<ResultatTest> submit(String testId, TestAnswers answers) =>
+  Future<SessionTest> startSession(String testId) => throw UnimplementedError();
+
+  @override
+  Future<ResultatTest> submitSession(SessionTest session, TestAnswers answers) =>
       throw UnimplementedError();
 }
 
@@ -68,8 +71,10 @@ void main() {
     MockTestNumeriqueRepository.resetForTests();
     MockPreuveRepository.resetForTests();
 
-    final result = await const MockTestNumeriqueRepository().submit(
-      'test-solaire-01',
+    const repo = MockTestNumeriqueRepository();
+    final session = await repo.startSession('test-solaire-01');
+    final result = await repo.submitSession(
+      session,
       const TestAnswers({
         'sol-q1': TestAnswer(optionIds: ['sol-q1-b']),
         'sol-q2': TestAnswer(optionIds: ['sol-q2-a', 'sol-q2-b']),
@@ -85,8 +90,10 @@ void main() {
     MockTestNumeriqueRepository.resetForTests();
     MockPreuveRepository.resetForTests();
 
-    final result = await const MockTestNumeriqueRepository().submit(
-      'test-solaire-01',
+    const repo = MockTestNumeriqueRepository();
+    final session = await repo.startSession('test-solaire-01');
+    final result = await repo.submitSession(
+      session,
       const TestAnswers({
         'sol-q1': TestAnswer(optionIds: ['sol-q1-a']),
       }),
@@ -101,5 +108,24 @@ void main() {
     final tests = await const MockTestNumeriqueRepository().listForCompetence('c-2');
     expect(tests.map((t) => t.id), contains('test-couture-02'));
     expect(tests.every((t) => t.competenceId == 'c-2'), isTrue);
+  });
+
+  test('la session garde la durée du serveur, pas l’horloge du téléphone', () {
+    final recue = DateTime(2026, 11, 25, 10);
+    final session = SessionTest.fromJson({
+      'id': 's-1',
+      'testId': 't-1',
+      'titre': 'QCM',
+      'debut': '2026-11-25T08:00:00',
+      'echeance': '2026-11-25T08:15:00',
+      'dureeMinutes': 15,
+      'questions': [
+        {'id': 'q1', 'texte': 'Question', 'type': 'CHOIX_MULTIPLE', 'propositions': [{'id': 'p1', 'texte': 'A'}]},
+      ],
+    }, recueLe: recue);
+    expect(session.echeanceLocale, DateTime(2026, 11, 25, 10, 15));
+    expect(session.restant(DateTime(2026, 11, 25, 10, 5)), const Duration(minutes: 10));
+    expect(session.restant(DateTime(2026, 11, 25, 11)), Duration.zero);
+    expect(session.questions.single.options.single.label, 'A');
   });
 }

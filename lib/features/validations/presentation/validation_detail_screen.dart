@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:mlc_mobile/app/theme/app_tokens.dart';
+import 'package:mlc_mobile/core/widgets/app_list_tile.dart';
+import 'package:mlc_mobile/core/widgets/app_page.dart';
+import 'package:mlc_mobile/core/widgets/facts_card.dart';
+import 'package:mlc_mobile/core/widgets/status_panel.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mlc_mobile/app/theme/app_colors.dart';
 import 'package:mlc_mobile/core/errors/app_failure.dart';
 import 'package:mlc_mobile/core/utils/date_format.dart';
 import 'package:mlc_mobile/core/widgets/app_button.dart';
-import 'package:mlc_mobile/core/widgets/app_card.dart';
 import 'package:mlc_mobile/core/widgets/app_icons.dart';
-import 'package:mlc_mobile/core/widgets/info_row.dart';
-import 'package:mlc_mobile/core/widgets/section_header.dart';
 import 'package:mlc_mobile/core/widgets/state_views.dart';
 import 'package:mlc_mobile/features/validations/domain/validation_models.dart';
 import 'package:mlc_mobile/features/validations/domain/validation_statut.dart';
@@ -26,16 +28,23 @@ class ValidationDetailScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final id = this.id;
     if (id == null) {
-      return Scaffold(appBar: AppBar(title: const Text('Validation')), body: const ErrorView(error: NotFoundFailure()));
+      return Scaffold(
+        appBar: AppBar(),
+        body: const ErrorView(error: NotFoundFailure()),
+      );
     }
     final value = ref.watch(validationDetailProvider(id));
-    return Scaffold(
-      appBar: AppBar(title: const Text('Validation')),
-      body: AsyncValueView<Validation>(
-        value: value,
-        onRetry: () => ref.invalidate(validationDetailProvider(id)),
-        data: (v) => _Content(validation: v),
+    return value.when(
+      loading: () =>
+          Scaffold(appBar: AppBar(), body: const LoadingView(lines: 4)),
+      error: (e, _) => Scaffold(
+        appBar: AppBar(),
+        body: ErrorView(
+          error: e,
+          onRetry: () => ref.invalidate(validationDetailProvider(id)),
+        ),
       ),
+      data: (v) => _Content(validation: v),
     );
   }
 }
@@ -48,69 +57,121 @@ class _Content extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final v = validation;
-    return ListView(padding: const EdgeInsets.all(20), children: [
-      Text(v.competenceNom, style: text.headlineSmall),
-      Text(v.type.label, style: text.bodyMedium?.copyWith(color: AppColors.muted)),
-      const SizedBox(height: 16),
-      AppCard(
-        accentColor: validationAccentColor(v.statut),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          ValidationStatusBadge(v.statut),
-          const SizedBox(height: 8),
-          Text(validationStatutHelp(v.statut), style: text.bodyMedium),
-        ]),
-      ),
-      const SizedBox(height: 12),
-      AppCard(
-        child: Column(children: [
-          InfoRow(label: 'Demandée le', value: formatDateFr(v.dateDemande)),
-          if (v.dateDecision != null) InfoRow(label: 'Décision le', value: formatDateFr(v.dateDecision!)),
-          if (v.validateurLabel != null) InfoRow(label: 'Validateur', value: v.validateurLabel!),
-        ]),
-      ),
-      if (v.commentaire != null) ...[
-        const SizedBox(height: 24),
-        const SectionHeader(title: 'Commentaire'),
-        AppCard(child: Text(v.commentaire!, style: text.bodyMedium)),
-      ],
-      const SizedBox(height: 12),
-      if (v.preuveId != null) ...[
-        AppCard(
-          onTap: () => context.push('/preuves/${v.preuveId}'),
-          child: Row(children: [
-            Expanded(child: Text('Voir la preuve associée', style: text.titleSmall)),
-            const Icon(AppIcons.chevron, color: AppColors.muted),
-          ]),
+    final tone = switch (v.statut) {
+      ValidationStatut.approuvee => PanelTone.success,
+      ValidationStatut.enAttente => PanelTone.pending,
+      ValidationStatut.rejetee => PanelTone.danger,
+    };
+    final decidee = v.statut != ValidationStatut.enAttente;
+    return AppPage(
+      eyebrow: v.type.label,
+      title: v.competenceNom,
+      bottomBar: v.statut == ValidationStatut.rejetee
+          ? BottomActionBar(
+              child: AppButton(
+                label: 'Demander une nouvelle validation',
+                onPressed: () => context.push(
+                  '/validations/demander?competenceId=${v.citoyenCompetenceId}${v.preuveId != null ? '&preuveId=${v.preuveId}' : ''}',
+                ),
+              ),
+            )
+          : null,
+      slivers: [
+        SliverBody(
+          spacing: AppSpace.md,
+          children: [
+            StatusPanel(
+              tone: tone,
+              icon: validationIcon(v.statut),
+              title: v.statut.label,
+              message: validationStatutHelp(v.statut),
+            ),
+            FactsCard(
+              facts: [
+                Fact(
+                  'Demandée le',
+                  formatDateFr(v.dateDemande),
+                  icon: AppIcons.calendar,
+                ),
+                Fact(
+                  'Décision',
+                  v.dateDecision == null
+                      ? 'En attente'
+                      : formatDateFr(v.dateDecision!),
+                  icon: Icons.gavel_rounded,
+                ),
+                if (v.validateurLabel != null)
+                  Fact(
+                    'Examinée par',
+                    v.validateurLabel!,
+                    icon: Icons.apartment_rounded,
+                  ),
+              ],
+            ),
+            if (v.commentaire != null)
+              Container(
+                padding: const EdgeInsets.all(AppSpace.md),
+                decoration: BoxDecoration(
+                  border: Border(
+                    left: BorderSide(
+                      color: validationAccentColor(v.statut),
+                      width: 3,
+                    ),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Commentaire de l’évaluateur',
+                      style: text.labelMedium?.copyWith(color: AppColors.muted),
+                    ),
+                    const SizedBox(height: AppSpace.xxs),
+                    Text(
+                      '« ${v.commentaire!} »',
+                      style: text.bodyLarge?.copyWith(
+                        fontStyle: FontStyle.italic,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            AppListGroup(
+              title: 'Liée à',
+              children: [
+                AppListTile(
+                  icon: AppIcons.competences,
+                  iconColor: AppColors.green,
+                  iconBackground: AppColors.greenSoft,
+                  title: v.competenceNom,
+                  subtitle: 'Voir la compétence',
+                  onTap: () =>
+                      context.push('/competences/${v.citoyenCompetenceId}'),
+                ),
+                if (v.preuveId != null)
+                  AppListTile(
+                    icon: AppIcons.preuves,
+                    title: 'Preuve associée',
+                    onTap: () => context.push('/preuves/${v.preuveId}'),
+                  ),
+              ],
+            ),
+            if (decidee)
+              // Une décision n'est jamais modifiée : la contester demande un réexamen et, si elle est acceptée,
+              // une nouvelle décision est enregistrée.
+              AppButton(
+                label: 'Contester cette décision',
+                icon: Icons.rate_review_outlined,
+                variant: AppButtonVariant.ghost,
+                onPressed: () => ouvrirContestation(
+                  context,
+                  validationId: v.id,
+                  competenceNom: v.competenceNom,
+                ),
+              ),
+          ],
         ),
-        const SizedBox(height: 12),
       ],
-      AppCard(
-        onTap: () => context.push('/competences/${v.citoyenCompetenceId}'),
-        child: Row(children: [
-          Expanded(child: Text('Voir la compétence', style: text.titleSmall)),
-          const Icon(AppIcons.chevron, color: AppColors.muted),
-        ]),
-      ),
-      if (v.statut != ValidationStatut.enAttente) ...[
-        const SizedBox(height: 24),
-        // Une décision n'est jamais modifiée : la contester demande un réexamen et, si elle est acceptée,
-        // une nouvelle décision est enregistrée.
-        AppButton(
-          label: 'Contester cette décision',
-          icon: Icons.rate_review_outlined,
-          variant: AppButtonVariant.secondary,
-          onPressed: () => ouvrirContestation(context, validationId: v.id, competenceNom: v.competenceNom),
-        ),
-      ],
-      if (v.statut == ValidationStatut.rejetee) ...[
-        const SizedBox(height: 12),
-        AppButton(
-          label: 'Demander une nouvelle validation',
-          onPressed: () => context.push(
-            '/validations/demander?competenceId=${v.citoyenCompetenceId}${v.preuveId != null ? '&preuveId=${v.preuveId}' : ''}',
-          ),
-        ),
-      ],
-    ]);
+    );
   }
 }

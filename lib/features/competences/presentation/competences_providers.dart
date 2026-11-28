@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mlc_mobile/app/config/app_config.dart';
 import 'package:mlc_mobile/core/network/dio_provider.dart';
@@ -24,28 +25,31 @@ final competencesProvider = FutureProvider.autoDispose<List<CitoyenCompetence>>(
   (ref) => ref.watch(competencesRepositoryProvider).list(size: 100),
 );
 
-final competenceDetailProvider =
-    FutureProvider.autoDispose.family<CitoyenCompetence, String>(
-  (ref, id) => ref.watch(competencesRepositoryProvider).get(id),
-);
+final competenceDetailProvider = FutureProvider.autoDispose
+    .family<CitoyenCompetence, String>(
+      (ref, id) => ref.watch(competencesRepositoryProvider).get(id),
+    );
 
 /// Recherche dans le référentiel avec anti-rebond (400 ms)
 final referentielSearchProvider = FutureProvider.autoDispose
     .family<List<CompetenceRef>, String>((ref, query) async {
-  var disposed = false;
-  ref.onDispose(() => disposed = true);
-  await Future<void>.delayed(const Duration(milliseconds: 400));
-  if (disposed) return const <CompetenceRef>[];
-  return ref.read(competencesRepositoryProvider).searchReferentiel(query);
-});
+      var disposed = false;
+      ref.onDispose(() => disposed = true);
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      if (disposed) return const <CompetenceRef>[];
+      return ref.read(competencesRepositoryProvider).searchReferentiel(query);
+    });
 
 class AddCompetenceController extends AsyncNotifier<void> {
   @override
   FutureOr<void> build() {}
 
   /// Retourne la compétence créée (null en cas d'échec ; la liste est alors rechargée).
-  Future<CitoyenCompetence?> submit(
-      {required CompetenceRef competence, required Niveau niveau, required Parcours parcours}) async {
+  Future<CitoyenCompetence?> submit({
+    required CompetenceRef competence,
+    required Niveau niveau,
+    required Parcours parcours,
+  }) async {
     state = const AsyncLoading();
     CitoyenCompetence? created;
     state = await AsyncValue.guard<void>(() async {
@@ -61,7 +65,8 @@ class AddCompetenceController extends AsyncNotifier<void> {
 
 final addCompetenceControllerProvider =
     AsyncNotifierProvider.autoDispose<AddCompetenceController, void>(
-        AddCompetenceController.new);
+      AddCompetenceController.new,
+    );
 
 /// Précise le secteur (formel / informel) d'une compétence existante.
 class ParcoursController extends AsyncNotifier<void> {
@@ -71,7 +76,9 @@ class ParcoursController extends AsyncNotifier<void> {
   Future<bool> submit(String citoyenCompetenceId, Parcours parcours) async {
     state = const AsyncLoading();
     state = await AsyncValue.guard<void>(() async {
-      await ref.read(competencesRepositoryProvider).setParcours(citoyenCompetenceId, parcours);
+      await ref
+          .read(competencesRepositoryProvider)
+          .setParcours(citoyenCompetenceId, parcours);
     });
     if (state.hasError) return false;
     ref.invalidate(competencesProvider);
@@ -81,4 +88,6 @@ class ParcoursController extends AsyncNotifier<void> {
 }
 
 final parcoursControllerProvider =
-    AsyncNotifierProvider.autoDispose<ParcoursController, void>(ParcoursController.new);
+    AsyncNotifierProvider.autoDispose<ParcoursController, void>(
+      ParcoursController.new,
+    );

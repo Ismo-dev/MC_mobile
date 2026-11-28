@@ -1,15 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:mlc_mobile/app/theme/app_tokens.dart';
+import 'package:mlc_mobile/core/widgets/app_page.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mlc_mobile/app/theme/app_colors.dart';
 import 'package:mlc_mobile/core/errors/app_failure.dart';
 import 'package:mlc_mobile/core/utils/date_format.dart';
 import 'package:mlc_mobile/core/widgets/app_button.dart';
-import 'package:mlc_mobile/core/widgets/app_card.dart';
 import 'package:mlc_mobile/core/widgets/app_icons.dart';
-import 'package:mlc_mobile/core/widgets/info_row.dart';
 import 'package:mlc_mobile/core/widgets/state_views.dart';
-import 'package:mlc_mobile/core/widgets/status_badge.dart';
 import 'package:mlc_mobile/features/notifications/domain/notification_models.dart';
 import 'package:mlc_mobile/features/notifications/presentation/notification_providers.dart';
 
@@ -45,87 +44,87 @@ class _NotificationDetailScreenState
       return const Scaffold(body: ErrorView(error: NotFoundFailure()));
     }
     final value = ref.watch(notificationDetailProvider(id));
-    return Scaffold(
-      appBar: AppBar(title: const Text('Notification')),
-      body: AsyncValueView<AppNotification>(
-        value: value,
-        onRetry: () => ref.invalidate(notificationDetailProvider(id)),
-        data: (item) {
-          final action = switch (item.type) {
-            NotificationType.miseEnRelation => AppButton(
-              label: 'Voir les mises en relation',
-              icon: AppIcons.relations,
-              onPressed: () => context.push(
-                item.referenceId == null
-                    ? '/relations'
-                    : '/relations/${item.referenceId!}',
-              ),
-            ),
-            NotificationType.validation => AppButton(
-              label: 'Voir les validations',
-              icon: AppIcons.validations,
-              onPressed: () => context.push(
-                item.referenceId == null
-                    ? '/validations'
-                    : '/validations/${item.referenceId!}',
-              ),
-            ),
-            NotificationType.opportunite => AppButton(
-              label: 'Voir les opportunités',
-              icon: AppIcons.opportunites,
-              onPressed: () => context.push(
-                item.referenceId == null
-                    ? '/opportunites'
-                    : '/opportunites/${item.referenceId!}',
-              ),
-            ),
-            NotificationType.besoinCompetence => AppButton(
-              label: 'Ouvrir mon passeport',
-              icon: AppIcons.passport,
-              onPressed: () => context.push('/passeport'),
-            ),
-            NotificationType.systeme => null,
-          };
-          return ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              Text(item.title, style: Theme.of(context).textTheme.titleLarge),
-              const SizedBox(height: 8),
-              StatusBadge(
-                label: item.type.label,
-                tone: item.isRead ? BadgeTone.neutral : BadgeTone.accent,
-              ),
-              const SizedBox(height: 20),
-              AppCard(
-                child: Text(
-                  item.message,
-                  style: Theme.of(context).textTheme.bodyLarge
-                      ?.copyWith(height: 1.5, color: AppColors.anthracite),
-                ),
-              ),
-              const SizedBox(height: 16),
-              AppCard(
-                child: Column(
-                  children: [
-                    InfoRow(
-                      icon: AppIcons.calendar,
-                      label: 'Reçue le',
-                      value: formatDateFr(item.receivedAt),
-                    ),
-                    if (item.readAt != null)
-                      InfoRow(
-                        icon: AppIcons.selected,
-                        label: 'Lue le',
-                        value: formatDateFr(item.readAt!),
-                      ),
-                  ],
-                ),
-              ),
-              if (action != null) ...[const SizedBox(height: 20), action],
-            ],
-          );
-        },
+    return value.when(
+      loading: () =>
+          Scaffold(appBar: AppBar(), body: const LoadingView(lines: 3)),
+      error: (e, _) => Scaffold(
+        appBar: AppBar(),
+        body: ErrorView(
+          error: e,
+          onRetry: () => ref.invalidate(notificationDetailProvider(id)),
+        ),
       ),
+      data: (item) {
+        final (label, icon, route) = switch (item.type) {
+          NotificationType.miseEnRelation => (
+            'Voir la mise en relation',
+            AppIcons.relations,
+            item.referenceId == null
+                ? '/relations'
+                : '/relations/${item.referenceId!}',
+          ),
+          NotificationType.validation => (
+            'Voir la validation',
+            AppIcons.validations,
+            item.referenceId == null
+                ? '/validations'
+                : '/validations/${item.referenceId!}',
+          ),
+          NotificationType.opportunite => (
+            'Voir l’offre',
+            AppIcons.opportunites,
+            item.referenceId == null
+                ? '/opportunites'
+                : '/opportunites/${item.referenceId!}',
+          ),
+          NotificationType.besoinCompetence => (
+            'Ouvrir mon passeport',
+            AppIcons.passport,
+            '/passeport',
+          ),
+          NotificationType.systeme => (null, null, null),
+        };
+        final text = Theme.of(context).textTheme;
+        return AppPage(
+          eyebrow: item.type.label,
+          title: item.title,
+          subtitle: 'Reçue le ${formatDateFr(item.receivedAt)}',
+          bottomBar: label == null
+              ? null
+              : BottomActionBar(
+                  child: AppButton(
+                    label: label,
+                    icon: icon,
+                    onPressed: () => context.push(route!),
+                  ),
+                ),
+          slivers: [
+            SliverBody(
+              children: [
+                Text(
+                  item.message,
+                  style: text.bodyLarge?.copyWith(height: 1.6),
+                ),
+                if (item.readAt != null)
+                  Row(
+                    children: [
+                      const Icon(
+                        AppIcons.selected,
+                        size: 16,
+                        color: AppColors.muted,
+                      ),
+                      const SizedBox(width: AppSpace.xxs),
+                      Text(
+                        'Lue le ${formatDateFr(item.readAt!)}',
+                        style: text.bodySmall?.copyWith(color: AppColors.muted),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          ],
+        );
+      },
     );
   }
 }

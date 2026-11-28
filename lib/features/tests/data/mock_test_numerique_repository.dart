@@ -137,7 +137,27 @@ class MockTestNumeriqueRepository implements TestNumeriqueRepository {
   }
 
   @override
-  Future<ResultatTest> submit(String testId, TestAnswers answers) async {
+  Future<SessionTest> startSession(String testId) async {
+    final test = await get(testId);
+    return SessionTest(
+      id: 'session-$testId',
+      testId: testId,
+      titre: test.title,
+      dureeMinutes: test.durationMinutes ?? 15,
+      echeanceLocale: DateTime.now().add(
+        Duration(minutes: test.durationMinutes ?? 15),
+      ),
+      questions: test.questions,
+    );
+  }
+
+  @override
+  Future<ResultatTest> submitSession(
+    SessionTest session,
+    TestAnswers answers,
+  ) => _corriger(session.testId, answers);
+
+  Future<ResultatTest> _corriger(String testId, TestAnswers answers) async {
     await _wait();
     if (testId == 'network-error') throw const NetworkFailure();
     final test = _tests.firstWhere(
@@ -171,7 +191,8 @@ class MockTestNumeriqueRepository implements TestNumeriqueRepository {
     );
     if (proofId != null) {
       final citoyenCompetenceId =
-          MockCompetencesRepository.citoyenCompetenceIdFor(test.competenceId) ?? test.competenceId;
+          MockCompetencesRepository.citoyenCompetenceIdFor(test.competenceId) ??
+          test.competenceId;
       MockPreuveRepository.addTestResult(
         preuveId: proofId,
         competenceId: citoyenCompetenceId,

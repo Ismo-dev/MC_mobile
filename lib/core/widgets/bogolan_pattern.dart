@@ -9,8 +9,13 @@ class BogolanPattern extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => IgnorePointer(
-        child: ClipRect(child: CustomPaint(painter: _BogolanPainter(color, cell), size: Size.infinite)),
-      );
+    child: ClipRect(
+      child: CustomPaint(
+        painter: _BogolanPainter(color, cell),
+        size: Size.infinite,
+      ),
+    ),
+  );
 }
 
 class _BogolanPainter extends CustomPainter {
@@ -43,18 +48,35 @@ class _BogolanPainter extends CustomPainter {
               ..close();
             canvas.drawPath(p, stroke);
           case 1: // deux traits
-            canvas.drawLine(center.translate(-7, -3), center.translate(7, -3), stroke);
-            canvas.drawLine(center.translate(-7, 3), center.translate(7, 3), stroke);
+            canvas.drawLine(
+              center.translate(-7, -3),
+              center.translate(7, -3),
+              stroke,
+            );
+            canvas.drawLine(
+              center.translate(-7, 3),
+              center.translate(7, 3),
+              stroke,
+            );
           case 2: // point
             canvas.drawCircle(center, 2.2, fill);
           default: // croix
-            canvas.drawLine(center.translate(-5, 0), center.translate(5, 0), stroke);
-            canvas.drawLine(center.translate(0, -5), center.translate(0, 5), stroke);
+            canvas.drawLine(
+              center.translate(-5, 0),
+              center.translate(5, 0),
+              stroke,
+            );
+            canvas.drawLine(
+              center.translate(0, -5),
+              center.translate(0, 5),
+              stroke,
+            );
         }
       }
     }
   }
 
   @override
-  bool shouldRepaint(_BogolanPainter old) => old.color != color || old.cell != cell;
+  bool shouldRepaint(_BogolanPainter old) =>
+      old.color != color || old.cell != cell;
 }

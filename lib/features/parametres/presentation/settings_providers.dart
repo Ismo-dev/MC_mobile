@@ -34,4 +34,3 @@ final localisationRepositoryProvider = Provider<LocalisationRepository>(
 final maLocalisationProvider = FutureProvider.autoDispose<MaLocalisation>(
   (ref) => ref.watch(localisationRepositoryProvider).lire(),
 );
-

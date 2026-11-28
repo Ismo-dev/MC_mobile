@@ -9,22 +9,41 @@ class MockAuthRepository implements AuthRepository {
   static const testResetCode = '123456';
   final TokenStorage _storage;
 
-  Future<void> _latency() => Future<void>.delayed(const Duration(milliseconds: 300));
+  Future<void> _latency() =>
+      Future<void>.delayed(const Duration(milliseconds: 300));
 
   @override
-  Future<void> login({required String identifiant, required String password}) async {
+  Future<void> login({
+    required String identifiant,
+    required String password,
+  }) async {
     await _latency();
     if (password == 'mauvaismdp') throw const InvalidCredentialsFailure();
     await _storage.save(access: 'mock-access-token');
   }
 
   @override
-  Future<List<CanalVerification>> register(RegisterData data) async {
+  Future<RegisterResult> register(RegisterData data) async {
     await _latency();
-    return [
-      CanalVerification.telephone,
-      if (data.email != null) CanalVerification.email,
-    ];
+    return RegisterResult(
+      canaux: [
+        CanalVerification.telephone,
+        if (data.email != null) CanalVerification.email,
+      ],
+    );
+  }
+
+  @override
+  Future<void> activate({
+    required String identifiant,
+    required String code,
+    required String motDePasse,
+  }) async {
+    await _latency();
+    if (code != testResetCode) {
+      throw ValidationFailure('Code incorrect ou expiré.');
+    }
+    await _storage.save(access: 'mock-access-token');
   }
 
   @override
@@ -34,12 +53,17 @@ class MockAuthRepository implements AuthRepository {
     required String code,
   }) async {
     await _latency();
-    if (code != testResetCode) throw ValidationFailure('Code incorrect ou expiré.');
+    if (code != testResetCode) {
+      throw ValidationFailure('Code incorrect ou expiré.');
+    }
     await _storage.save(access: 'mock-access-token');
   }
 
   @override
-  Future<void> resendOtp({required String identifiant, required CanalVerification canal}) => _latency();
+  Future<void> resendOtp({
+    required String identifiant,
+    required CanalVerification canal,
+  }) => _latency();
 
   @override
   Future<void> logout() => _storage.clear();
@@ -54,6 +78,8 @@ class MockAuthRepository implements AuthRepository {
     required String newPassword,
   }) async {
     await _latency();
-    if (code != testResetCode) throw ValidationFailure('Code incorrect ou expiré.');
+    if (code != testResetCode) {
+      throw ValidationFailure('Code incorrect ou expiré.');
+    }
   }
 }

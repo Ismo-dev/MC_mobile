@@ -129,9 +129,8 @@ class AdminQcmQuestion {
           ? propositions
                 .whereType<Map>()
                 .map(
-                  (item) => AdminQcmAnswer.fromJson(
-                    Map<String, dynamic>.from(item),
-                  ),
+                  (item) =>
+                      AdminQcmAnswer.fromJson(Map<String, dynamic>.from(item)),
                 )
                 .toList()
           : const [],

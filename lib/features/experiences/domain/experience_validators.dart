@@ -15,7 +15,12 @@ class ExperienceValidators {
 
   /// Erreurs par champ (`dateDebut`, `dateFin`) ; vide si tout est valide.
   /// Quand l'activité est en cours, la date de fin est ignorée.
-  static Map<String, String> dates({required DateTime? debut, required DateTime? fin, required bool enCours, DateTime? today}) {
+  static Map<String, String> dates({
+    required DateTime? debut,
+    required DateTime? fin,
+    required bool enCours,
+    DateTime? today,
+  }) {
     final t = _day(today ?? DateTime.now());
     final errors = <String, String>{};
     if (debut == null) {
@@ -25,7 +30,8 @@ class ExperienceValidators {
     }
     if (!enCours) {
       if (fin == null) {
-        errors['dateFin'] = 'Indiquez la date de fin ou activez « Poste actuel »';
+        errors['dateFin'] =
+            'Indiquez la date de fin ou activez « Poste actuel »';
       } else if (debut != null && _day(fin).isBefore(_day(debut))) {
         errors['dateFin'] = 'La date de fin doit être après la date de début';
       } else if (_day(fin).isAfter(t)) {

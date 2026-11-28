@@ -15,42 +15,49 @@ import 'package:mlc_mobile/core/network/dio_provider.dart';
 String? cheminApiProtege(String url) {
   final uri = Uri.tryParse(url.trim());
   if (uri == null) return null;
-  if (!uri.hasScheme) return uri.path.startsWith('/api/') ? uri.toString() : null;
+  if (!uri.hasScheme) {
+    return uri.path.startsWith('/api/') ? uri.toString() : null;
+  }
   final base = Uri.tryParse(AppConfig.apiBaseUrl);
-  if (base != null && uri.origin == base.origin && uri.path.startsWith('/api/')) return uri.toString();
+  if (base != null && uri.origin == base.origin && uri.path.startsWith('/api/')) {
+    return uri.toString();
+  }
   return null;
 }
 
 /// Octets d'une image protégée (null si absente, refusée ou illisible).
 /// Une photo qui pose problème ne doit jamais bloquer l'écran ni déconnecter l'utilisateur :
 /// on renvoie null et l'icône par défaut s'affiche.
-final imageProtegeeProvider = FutureProvider.autoDispose.family<Uint8List?, String>((ref, chemin) async {
-  try {
-    final res = await ref.read(dioProvider).get<List<int>>(
-          chemin,
-          options: Options(
-            responseType: ResponseType.bytes,
-            headers: {'Accept': 'image/*'},
-            extra: {AuthInterceptor.sansDeconnexion: true},
-            receiveTimeout: const Duration(seconds: 15),
-          ),
-        );
-    final data = res.data;
-    if (data == null || data.isEmpty) return null;
-    final octets = Uint8List.fromList(data);
-    // Vérifie que ce sont bien les octets d'une image (sinon l'affichage lèverait une exception).
-    final codec = await ui.instantiateImageCodec(octets, targetWidth: 256);
-    try {
-      final image = (await codec.getNextFrame()).image;
-      image.dispose();
-    } finally {
-      codec.dispose();
-    }
-    return octets;
-  } catch (_) {
-    return null;
-  }
-});
+final imageProtegeeProvider = FutureProvider.autoDispose
+    .family<Uint8List?, String>((ref, chemin) async {
+      try {
+        final res = await ref
+            .read(dioProvider)
+            .get<List<int>>(
+              chemin,
+              options: Options(
+                responseType: ResponseType.bytes,
+                headers: {'Accept': 'image/*'},
+                extra: {AuthInterceptor.sansDeconnexion: true},
+                receiveTimeout: const Duration(seconds: 15),
+              ),
+            );
+        final data = res.data;
+        if (data == null || data.isEmpty) return null;
+        final octets = Uint8List.fromList(data);
+        // Vérifie que ce sont bien les octets d'une image (sinon l'affichage lèverait une exception).
+        final codec = await ui.instantiateImageCodec(octets, targetWidth: 256);
+        try {
+          final image = (await codec.getNextFrame()).image;
+          image.dispose();
+        } finally {
+          codec.dispose();
+        }
+        return octets;
+      } catch (_) {
+        return null;
+      }
+    });
 
 /// ImageProvider prêt à afficher pour [url] : octets chargés pour une image du serveur,
 /// NetworkImage pour une image publique, null tant que rien n'est disponible.
@@ -63,7 +70,9 @@ ImageProvider? imageDepuisUrl(WidgetRef ref, String? url) {
   final chemin = cheminApiProtege(url);
   if (chemin == null) {
     final uri = Uri.tryParse(url);
-    return uri != null && (uri.scheme == 'http' || uri.scheme == 'https') ? NetworkImage(url) : null;
+    return uri != null && (uri.scheme == 'http' || uri.scheme == 'https')
+        ? NetworkImage(url)
+        : null;
   }
   final octets = ref.watch(imageProtegeeProvider(chemin)).value;
   return octets == null ? null : MemoryImage(octets);

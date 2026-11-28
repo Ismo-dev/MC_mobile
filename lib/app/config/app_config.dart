@@ -1,4 +1,4 @@
-// import 'package:flutter/foundation.dart';
+import 'package:flutter/foundation.dart';
 
 /// Configuration par environnement, injectée à la compilation :
 /// `flutter run --dart-define-from-file=config/dev.json`
@@ -16,12 +16,23 @@ class AppConfig {
     'API_BASE_URL',
     defaultValue: '',
   );
+
+  /// Adresse IP de la machine qui fait tourner le backend, pour un vrai téléphone sur le même Wi-Fi :
+  /// `flutter run --dart-define=ip=192.168.1.20` (port 8080 par défaut, sinon `--dart-define=port=8081`).
+  static const String _ip = String.fromEnvironment('ip');
+  static const String _port = String.fromEnvironment(
+    'port',
+    defaultValue: '8080',
+  );
+
   static String get apiBaseUrl {
     if (_configuredApiBaseUrl.isNotEmpty) return _configuredApiBaseUrl;
-    return 'http://localhost:8080';
-    // return !kIsWeb && defaultTargetPlatform == TargetPlatform.android
-    //     ? 'http://10.0.2.2:8080'
-    //     : 'http://localhost:8080';
+    if (_ip.isNotEmpty) return 'http://${_ip.trim()}:$_port';
+    // Sans configuration : l'émulateur Android joint la machine hôte par 10.0.2.2.
+    // Téléphone réel : passer API_BASE_URL (config/telephone.json ou config/telephone-adb.json).
+    return !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+        ? 'http://10.0.2.2:8080'
+        : 'http://localhost:8080';
   }
 
   static const bool _useMocksFlag = bool.fromEnvironment(

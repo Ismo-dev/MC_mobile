@@ -2,14 +2,17 @@ import 'package:mlc_mobile/core/utils/date_format.dart';
 
 /// Compétence mobilisée par une expérience : toujours une compétence DÉJÀ déclarée par le citoyen.
 class ExperienceCompetence {
-  const ExperienceCompetence({required this.citoyenCompetenceId, required this.nom});
+  const ExperienceCompetence({
+    required this.citoyenCompetenceId,
+    required this.nom,
+  });
   final String citoyenCompetenceId;
   final String nom;
 
   factory ExperienceCompetence.fromJson(Map<String, dynamic> j) =>
       ExperienceCompetence(
-        citoyenCompetenceId:
-            (j['citoyenCompetenceId'] ?? j['id'] ?? '').toString(),
+        citoyenCompetenceId: (j['citoyenCompetenceId'] ?? j['id'] ?? '')
+            .toString(),
         nom: (j['competenceNom'] ?? j['nom'] ?? '').toString(),
       );
 }
@@ -45,13 +48,12 @@ class Experience {
     final rawCompetenceIds = j['citoyenCompetenceIds'];
     final competences = rawCompetences is List
         ? rawCompetences
-            .whereType<Map>()
-            .map(
-              (e) => ExperienceCompetence.fromJson(
-                Map<String, dynamic>.from(e),
-              ),
-            )
-            .toList()
+              .whereType<Map>()
+              .map(
+                (e) =>
+                    ExperienceCompetence.fromJson(Map<String, dynamic>.from(e)),
+              )
+              .toList()
         : rawCompetenceIds is List
         ? rawCompetenceIds
               .map(
@@ -101,24 +103,26 @@ class ExperienceInput {
   final List<String> citoyenCompetenceIds;
 
   factory ExperienceInput.fromExperience(Experience e) => ExperienceInput(
-        titre: e.titre,
-        entreprise: e.entreprise,
-        description: e.description,
-        dateDebut: e.dateDebut,
-        dateFin: e.dateFin,
-        enCours: e.enCours,
-        reconversion: e.reconversion,
-        citoyenCompetenceIds: [for (final c in e.competences) c.citoyenCompetenceId],
-      );
+    titre: e.titre,
+    entreprise: e.entreprise,
+    description: e.description,
+    dateDebut: e.dateDebut,
+    dateFin: e.dateFin,
+    enCours: e.enCours,
+    reconversion: e.reconversion,
+    citoyenCompetenceIds: [
+      for (final c in e.competences) c.citoyenCompetenceId,
+    ],
+  );
 
   Map<String, dynamic> toJson() => {
-        'titre': titre,
-        'entreprise': entreprise,
-        'description': description,
-        'dateDebut': isoDate(dateDebut),
-        'dateFin': enCours || dateFin == null ? null : isoDate(dateFin!),
-        'enCours': enCours,
-        'reconversion': reconversion,
-        'citoyenCompetenceIds': citoyenCompetenceIds,
-      };
+    'titre': titre,
+    'entreprise': entreprise,
+    'description': description,
+    'dateDebut': isoDate(dateDebut),
+    'dateFin': enCours || dateFin == null ? null : isoDate(dateFin!),
+    'enCours': enCours,
+    'reconversion': reconversion,
+    'citoyenCompetenceIds': citoyenCompetenceIds,
+  };
 }

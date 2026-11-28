@@ -12,8 +12,8 @@ enum ObjetContestation {
   final String apiCode;
   final String label;
 
-  static ObjetContestation fromApi(String? v) =>
-      ObjetContestation.values.firstWhere((e) => e.apiCode == v, orElse: () => ObjetContestation.autre);
+  static ObjetContestation fromApi(String? v) => ObjetContestation.values
+      .firstWhere((e) => e.apiCode == v, orElse: () => ObjetContestation.autre);
 }
 
 /// Informations du profil dont on peut demander la correction (clé envoyée au serveur, libellé affiché).
@@ -30,7 +30,8 @@ const champsProfil = <(String, String)>[
 ];
 
 String libelleChamp(String? cle) =>
-    champsProfil.where((c) => c.$1 == cle).map((c) => c.$2).firstOrNull ?? (cle ?? '');
+    champsProfil.where((c) => c.$1 == cle).map((c) => c.$2).firstOrNull ??
+    (cle ?? '');
 
 enum StatutContestation {
   ouverte('OUVERTE', 'Envoyée'),
@@ -45,7 +46,10 @@ enum StatutContestation {
   bool get enCours => this == ouverte || this == enExamen;
 
   static StatutContestation fromApi(String? v) =>
-      StatutContestation.values.firstWhere((e) => e.apiCode == v, orElse: () => StatutContestation.ouverte);
+      StatutContestation.values.firstWhere(
+        (e) => e.apiCode == v,
+        orElse: () => StatutContestation.ouverte,
+      );
 }
 
 class Contestation {
@@ -74,28 +78,38 @@ class Contestation {
   final String? nouvelleDecision;
 
   String get titre => switch (objet) {
-        ObjetContestation.decision => 'Décision : ${competenceNom ?? 'compétence'}',
-        ObjetContestation.profil => 'Correction : ${libelleChamp(champConcerne)}',
-        ObjetContestation.autre => champConcerne == null || champConcerne!.isEmpty ? 'Autre demande' : champConcerne!,
-      };
+    ObjetContestation.decision => 'Décision : ${competenceNom ?? 'compétence'}',
+    ObjetContestation.profil => 'Correction : ${libelleChamp(champConcerne)}',
+    ObjetContestation.autre =>
+      champConcerne == null || champConcerne!.isEmpty
+          ? 'Autre demande'
+          : champConcerne!,
+  };
 
   factory Contestation.fromJson(Map<String, dynamic> j) => Contestation(
-        id: j['id'] as String,
-        objet: ObjetContestation.fromApi(j['typeObjet'] as String?),
-        motif: j['motif']?.toString() ?? '',
-        statut: StatutContestation.fromApi(j['statut'] as String?),
-        dateCreation: DateTime.tryParse(j['dateCreation']?.toString() ?? '') ?? DateTime.now(),
-        validationId: j['validationId'] as String?,
-        competenceNom: j['competenceNom'] as String?,
-        champConcerne: j['champConcerne'] as String?,
-        reponse: j['reponse'] as String?,
-        nouvelleDecision: j['nouvelleDecision'] as String?,
-      );
+    id: j['id'] as String,
+    objet: ObjetContestation.fromApi(j['typeObjet'] as String?),
+    motif: j['motif']?.toString() ?? '',
+    statut: StatutContestation.fromApi(j['statut'] as String?),
+    dateCreation:
+        DateTime.tryParse(j['dateCreation']?.toString() ?? '') ??
+        DateTime.now(),
+    validationId: j['validationId'] as String?,
+    competenceNom: j['competenceNom'] as String?,
+    champConcerne: j['champConcerne'] as String?,
+    reponse: j['reponse'] as String?,
+    nouvelleDecision: j['nouvelleDecision'] as String?,
+  );
 }
 
 abstract class ContestationRepository {
   Future<List<Contestation>> mesContestations();
-  Future<Contestation> creer({required ObjetContestation objet, required String motif, String? validationId, String? champConcerne});
+  Future<Contestation> creer({
+    required ObjetContestation objet,
+    required String motif,
+    String? validationId,
+    String? champConcerne,
+  });
 }
 
 class ApiContestationRepository implements ContestationRepository {
@@ -104,21 +118,33 @@ class ApiContestationRepository implements ContestationRepository {
 
   @override
   Future<List<Contestation>> mesContestations() => guardDio(() async {
-        final r = await _dio.get<List<dynamic>>(ApiEndpoints.citoyenMesContestations);
-        return (r.data ?? const []).whereType<Map<String, dynamic>>().map(Contestation.fromJson).toList();
-      });
+    final r = await _dio.get<List<dynamic>>(
+      ApiEndpoints.citoyenMesContestations,
+    );
+    return (r.data ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(Contestation.fromJson)
+        .toList();
+  });
 
   @override
-  Future<Contestation> creer({required ObjetContestation objet, required String motif, String? validationId, String? champConcerne}) =>
-      guardDio(() async {
-        final r = await _dio.post<Map<String, dynamic>>(ApiEndpoints.citoyenMesContestations, data: {
-          'typeObjet': objet.apiCode,
-          'motif': motif,
-          'validationId': ?validationId,
-          'champConcerne': ?champConcerne,
-        });
-        return Contestation.fromJson(r.data ?? const {});
-      });
+  Future<Contestation> creer({
+    required ObjetContestation objet,
+    required String motif,
+    String? validationId,
+    String? champConcerne,
+  }) => guardDio(() async {
+    final r = await _dio.post<Map<String, dynamic>>(
+      ApiEndpoints.citoyenMesContestations,
+      data: {
+        'typeObjet': objet.apiCode,
+        'motif': motif,
+        'validationId': ?validationId,
+        'champConcerne': ?champConcerne,
+      },
+    );
+    return Contestation.fromJson(r.data ?? const {});
+  });
 }
 
 class MockContestationRepository implements ContestationRepository {
@@ -128,14 +154,22 @@ class MockContestationRepository implements ContestationRepository {
   static void resetForTests() => _items.clear();
 
   @override
-  Future<List<Contestation>> mesContestations() async => List.unmodifiable(_items);
+  Future<List<Contestation>> mesContestations() async =>
+      List.unmodifiable(_items);
 
   @override
-  Future<Contestation> creer({required ObjetContestation objet, required String motif, String? validationId, String? champConcerne}) async {
+  Future<Contestation> creer({
+    required ObjetContestation objet,
+    required String motif,
+    String? validationId,
+    String? champConcerne,
+  }) async {
     if (motif.trim().isEmpty) throw ArgumentError('Expliquez votre demande.');
     if (objet == ObjetContestation.decision &&
         _items.any((c) => c.validationId == validationId && c.statut.enCours)) {
-      throw StateError('Une contestation de cette décision est déjà en cours d’examen.');
+      throw StateError(
+        'Une contestation de cette décision est déjà en cours d’examen.',
+      );
     }
     final c = Contestation(
       id: 'contest-${_items.length + 1}',

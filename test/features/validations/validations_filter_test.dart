@@ -49,17 +49,15 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repository.requestedStatuses, [null]);
-    await tester.tap(find.text('Explorer par statut'));
-    await tester.pumpAndSettle();
-    expect(find.text('Toutes'), findsNWidgets(2));
-    expect(find.text('Approuvées'), findsOneWidget);
-    expect(find.text('En attente'), findsOneWidget);
-    expect(find.text('Rejetées'), findsOneWidget);
+    // Les filtres sont visibles d'emblée : un seul geste pour filtrer.
+    expect(find.widgetWithText(ChoiceChip, 'Toutes'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, 'Approuvée'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, 'En attente'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, 'Rejetée'), findsOneWidget);
 
-    await tester.tap(find.text('Approuvées'));
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Approuvée'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Approuvées'), findsOneWidget);
     expect(repository.requestedStatuses, [null, ValidationStatut.approuvee]);
     expect(tester.takeException(), isNull);
   });

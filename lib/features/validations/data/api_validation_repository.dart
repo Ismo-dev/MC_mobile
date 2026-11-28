@@ -15,35 +15,65 @@ class ApiValidationRepository implements ValidationRepository {
   ApiValidationRepository(this._dio);
   final Dio _dio;
 
-  List<Validation> _list(dynamic body) => pageItems(body).map((e) => Validation.fromJson(e as Map<String, dynamic>)).toList();
+  List<Validation> _list(dynamic body) =>
+      pageItems(body)
+          .map((e) => Validation.fromJson(e as Map<String, dynamic>))
+          .toList();
 
   @override
-  Future<List<Validation>> listMine({ValidationStatut? statut, int page = 0, int size = 20}) async {
-    final res = await guardDio(() => _dio.get<dynamic>(
-          ApiEndpoints.citoyenValidations(ApiEndpoints.me),
-          queryParameters: {'page': page, 'size': size, if (statut != null) 'statut': statut.apiCode},
-        ));
+  Future<List<Validation>> listMine({
+    ValidationStatut? statut,
+    int page = 0,
+    int size = 20,
+  }) async {
+    final res = await guardDio(
+      () => _dio.get<dynamic>(
+        ApiEndpoints.citoyenValidations(ApiEndpoints.me),
+        queryParameters: {
+          'page': page,
+          'size': size,
+          if (statut != null) 'statut': statut.apiCode,
+        },
+      ),
+    );
     return _list(res.data);
   }
 
   @override
   Future<List<Validation>> listForCompetence(String citoyenCompetenceId) async {
-    final res = await guardDio(() => _dio.get<dynamic>(ApiEndpoints.citoyenCompetenceValidations(citoyenCompetenceId)));
+    final res = await guardDio(
+      () => _dio.get<dynamic>(
+        ApiEndpoints.citoyenCompetenceValidations(citoyenCompetenceId),
+      ),
+    );
     return _list(res.data);
   }
 
   @override
   Future<Validation> get(String id) async {
-    final res = await guardDio(() => _dio.get<Map<String, dynamic>>(ApiEndpoints.validation(id)));
+    final res = await guardDio(
+      () => _dio.get<Map<String, dynamic>>(ApiEndpoints.validation(id)),
+    );
     return Validation.fromJson(res.data!);
   }
 
   @override
-  Future<Validation> request({required String citoyenCompetenceId, String? preuveId, String? centreId}) async {
-    final res = await guardDio(() => _dio.post<Map<String, dynamic>>(
-          '/api/v1/evaluateur/demandes',
-          data: {'citoyenCompetenceId': citoyenCompetenceId, 'preuveId': ?preuveId, 'type': 'VALIDATION_PRATIQUE', 'centreId': ?centreId},
-        ));
+  Future<Validation> request({
+    required String citoyenCompetenceId,
+    String? preuveId,
+    String? centreId,
+  }) async {
+    final res = await guardDio(
+      () => _dio.post<Map<String, dynamic>>(
+        '/api/v1/evaluateur/demandes',
+        data: {
+          'citoyenCompetenceId': citoyenCompetenceId,
+          'preuveId': ?preuveId,
+          'type': 'VALIDATION_PRATIQUE',
+          'centreId': ?centreId,
+        },
+      ),
+    );
     return Validation.fromJson(res.data!);
   }
 }

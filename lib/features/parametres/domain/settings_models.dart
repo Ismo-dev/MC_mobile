@@ -5,10 +5,10 @@ class UserAccount {
   final String? email;
 
   factory UserAccount.fromJson(Map<String, dynamic> json) => UserAccount(
-        id: (json['id'] ?? '').toString(),
-        telephone: (json['telephone'] ?? '').toString(),
-        email: json['email']?.toString(),
-      );
+    id: (json['id'] ?? '').toString(),
+    telephone: (json['telephone'] ?? '').toString(),
+    email: json['email']?.toString(),
+  );
 }
 
 class AccountChanges {

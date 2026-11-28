@@ -1,4 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:mlc_mobile/app/theme/app_tokens.dart';
+import 'package:mlc_mobile/core/widgets/app_list_tile.dart';
+import 'package:mlc_mobile/core/widgets/app_page.dart';
+import 'package:mlc_mobile/core/widgets/facts_card.dart';
+import 'package:mlc_mobile/core/widgets/status_panel.dart';
 import 'package:mlc_mobile/features/portfolio/presentation/portfolio_media_preview.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -8,16 +13,11 @@ import 'package:mlc_mobile/core/media/ouvrir_fichier.dart';
 import 'package:mlc_mobile/core/utils/snackbars.dart';
 import 'package:mlc_mobile/core/utils/date_format.dart';
 import 'package:mlc_mobile/core/widgets/app_button.dart';
-import 'package:mlc_mobile/core/widgets/app_card.dart';
 import 'package:mlc_mobile/core/widgets/app_icons.dart';
-import 'package:mlc_mobile/core/widgets/info_row.dart';
-import 'package:mlc_mobile/core/widgets/section_header.dart';
 import 'package:mlc_mobile/core/widgets/state_views.dart';
 import 'package:mlc_mobile/features/preuves/domain/preuve_models.dart';
 import 'package:mlc_mobile/features/preuves/presentation/preuve_providers.dart';
 import 'package:mlc_mobile/features/validations/domain/validation_statut.dart';
-import 'package:mlc_mobile/shared/widgets/validation_status_badge.dart';
-
 
 /// Route : /preuves/:id
 /// Un document (PDF, Word…) s'ouvre avec l'application de l'appareil ; une image s'affiche directement.
@@ -31,17 +31,22 @@ class PreuveDetailScreen extends ConsumerWidget {
     final id = this.id;
     if (id == null) {
       return Scaffold(
-          appBar: AppBar(title: const Text('Preuve')),
-          body: const ErrorView(error: NotFoundFailure()));
+        appBar: AppBar(),
+        body: const ErrorView(error: NotFoundFailure()),
+      );
     }
     final value = ref.watch(preuveDetailProvider(id));
-    return Scaffold(
-      appBar: AppBar(title: const Text('Preuve')),
-      body: AsyncValueView<Preuve>(
-        value: value,
-        onRetry: () => ref.invalidate(preuveDetailProvider(id)),
-        data: (p) => _Content(preuve: p),
+    return value.when(
+      loading: () =>
+          Scaffold(appBar: AppBar(), body: const LoadingView(lines: 4)),
+      error: (e, _) => Scaffold(
+        appBar: AppBar(),
+        body: ErrorView(
+          error: e,
+          onRetry: () => ref.invalidate(preuveDetailProvider(id)),
+        ),
       ),
+      data: (p) => _Content(preuve: p),
     );
   }
 }
@@ -50,84 +55,105 @@ class _Content extends StatelessWidget {
   const _Content({required this.preuve});
   final Preuve preuve;
 
-  static String _statutHelp(ValidationStatut s) => switch (s) {
-        ValidationStatut.enAttente => 'Un évaluateur examine cette preuve.',
-        ValidationStatut.approuvee => 'Cette preuve a été confirmée.',
-        ValidationStatut.rejetee =>
-          'Cette preuve a été refusée. Vous pouvez en ajouter une autre.',
-      };
+  static (PanelTone, String, String) _etat(ValidationStatut? s) => switch (s) {
+    null => (
+      PanelTone.neutral,
+      'Pas encore examinée',
+      'Demandez une validation pour faire confirmer cette preuve.',
+    ),
+    ValidationStatut.enAttente => (
+      PanelTone.pending,
+      'En cours d’examen',
+      'Un évaluateur examine cette preuve.',
+    ),
+    ValidationStatut.approuvee => (
+      PanelTone.success,
+      'Preuve confirmée',
+      'Elle appuie votre compétence.',
+    ),
+    ValidationStatut.rejetee => (
+      PanelTone.danger,
+      'Preuve refusée',
+      'Vous pouvez en ajouter une autre ou redemander une validation.',
+    ),
+  };
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
     final statut = preuve.statut;
-    return ListView(padding: const EdgeInsets.all(20), children: [
-      Text(preuve.type.label, style: text.headlineSmall),
-      const SizedBox(height: 16),
-      AppCard(
-        onTap: () => context.push('/competences/${preuve.citoyenCompetenceId}'),
-        child: Row(children: [
-          Expanded(
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Compétence concernée',
-                  style: text.bodySmall?.copyWith(color: AppColors.muted)),
-              Text(preuve.competenceNom, style: text.titleSmall),
-            ]),
-          ),
-          const Icon(AppIcons.chevron, color: AppColors.muted),
-        ]),
-      ),
-      const SizedBox(height: 12),
-      AppCard(
-        child: Column(children: [
-          InfoRow(label: 'Ajoutée le', value: formatDateFr(preuve.date)),
-          InfoRow(
-              label: 'Fichier', value: preuve.fichierNom ?? 'Non disponible'),
-        ]),
-      ),
-      if (preuve.isImage && preuve.fichierUrl != null) ...[
-        const SizedBox(height: 12),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(14),
-          // Fichier privé : chargé avec le jeton de connexion (une NetworkImage échouerait).
-          child: PortfolioMediaPreview(
-            url: preuve.fichierUrl!,
-            height: 220,
-            width: double.infinity,
-            cacheWidth: 800, // jamais l'image pleine résolution en mémoire
-          ),
+    final (tone, titre, message) = _etat(statut);
+    final redemander = statut == null || statut == ValidationStatut.rejetee;
+    return AppPage(
+      eyebrow: 'Preuve',
+      title: preuve.type.label,
+      subtitle: preuve.competenceNom,
+      bottomBar: redemander
+          ? BottomActionBar(
+              child: AppButton(
+                label: statut == null
+                    ? 'Demander une validation'
+                    : 'Demander une nouvelle validation',
+                onPressed: () => context.push(
+                  '/validations/demander?competenceId=${preuve.citoyenCompetenceId}&preuveId=${preuve.id}',
+                ),
+              ),
+            )
+          : null,
+      slivers: [
+        SliverBody(
+          spacing: AppSpace.md,
+          children: [
+            StatusPanel(tone: tone, title: titre, message: message),
+            FactsCard(
+              facts: [
+                Fact(
+                  'Ajoutée le',
+                  formatDateFr(preuve.date),
+                  icon: AppIcons.calendar,
+                ),
+                Fact(
+                  'Fichier',
+                  preuve.fichierNom ?? 'Non disponible',
+                  icon: AppIcons.document,
+                ),
+              ],
+            ),
+            if (preuve.isImage && preuve.fichierUrl != null)
+              ClipRRect(
+                borderRadius: BorderRadius.circular(18),
+                // Fichier privé : chargé avec le jeton de connexion (une NetworkImage échouerait).
+                child: PortfolioMediaPreview(
+                  url: preuve.fichierUrl!,
+                  height: 240,
+                  width: double.infinity,
+                  cacheWidth:
+                      800, // jamais l'image pleine résolution en mémoire
+                ),
+              ),
+            if (!preuve.isImage && preuve.fichierUrl != null)
+              _BoutonOuvrir(url: preuve.fichierUrl!, nom: preuve.fichierNom),
+            const SizedBox(height: AppSpace.xs),
+            AppListGroup(
+              title: 'Liée à',
+              children: [
+                AppListTile(
+                  icon: AppIcons.competences,
+                  iconColor: AppColors.green,
+                  iconBackground: AppColors.greenSoft,
+                  title: preuve.competenceNom,
+                  subtitle: 'Voir la compétence',
+                  onTap: () => context.push(
+                    '/competences/${preuve.citoyenCompetenceId}',
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
       ],
-      if (!preuve.isImage && preuve.fichierUrl != null) ...[
-        const SizedBox(height: 12),
-        _BoutonOuvrir(url: preuve.fichierUrl!, nom: preuve.fichierNom),
-      ],
-      const SizedBox(height: 28),
-      const SectionHeader(title: 'Validation'),
-      AppCard(
-        child: statut == null
-            ? Text('Aucune validation demandée pour cette preuve.',
-                style: text.bodyMedium?.copyWith(color: AppColors.muted))
-            : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                ValidationStatusBadge(statut),
-                const SizedBox(height: 8),
-                Text(_statutHelp(statut), style: text.bodyMedium),
-              ]),
-      ),
-
-      if (statut == null || statut == ValidationStatut.rejetee) ...[
-        const SizedBox(height: 16),
-        AppButton(
-          label: statut == null ? 'Demander une validation' : 'Demander une nouvelle validation',
-          onPressed: () => context.push('/validations/demander?competenceId=${preuve.citoyenCompetenceId}&preuveId=${preuve.id}'),
-        ),
-      ],
-    
-    ]);
+    );
   }
 }
-
 
 /// Télécharge puis ouvre le document de la preuve.
 class _BoutonOuvrir extends ConsumerStatefulWidget {
@@ -155,10 +181,10 @@ class _BoutonOuvrirState extends ConsumerState<_BoutonOuvrir> {
 
   @override
   Widget build(BuildContext context) => AppButton(
-        label: 'Ouvrir le document',
-        icon: Icons.open_in_new,
-        variant: AppButtonVariant.secondary,
-        isLoading: _enCours,
-        onPressed: _ouvrir,
-      );
+    label: 'Ouvrir le document',
+    icon: Icons.open_in_new,
+    variant: AppButtonVariant.secondary,
+    isLoading: _enCours,
+    onPressed: _ouvrir,
+  );
 }

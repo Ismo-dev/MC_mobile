@@ -18,16 +18,18 @@ final opportuniteTypeFilterProvider =
     StateProvider.autoDispose<OpportuniteType?>((ref) => null);
 
 /// Filtre « Près de chez moi » (commune ou région du citoyen).
-final opportunitePresDeChezMoiProvider = StateProvider.autoDispose<bool>((ref) => false);
+final opportunitePresDeChezMoiProvider = StateProvider.autoDispose<bool>(
+  (ref) => false,
+);
 
 /// 3 opportunités récentes pour le bloc de la page d'accueil
 final recentOpportunitesProvider =
     FutureProvider.autoDispose<List<Opportunite>>((ref) {
-  return ref.watch(opportuniteRepositoryProvider).list(size: 3);
-});
+      return ref.watch(opportuniteRepositoryProvider).list(size: 3);
+    });
 
 /// Détail d'une opportunité
-final opportuniteDetailProvider =
-    FutureProvider.autoDispose.family<Opportunite, String>((ref, id) {
-  return ref.watch(opportuniteRepositoryProvider).get(id);
-});
+final opportuniteDetailProvider = FutureProvider.autoDispose
+    .family<Opportunite, String>((ref, id) {
+      return ref.watch(opportuniteRepositoryProvider).get(id);
+    });

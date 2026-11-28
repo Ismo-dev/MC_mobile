@@ -7,9 +7,11 @@ enum RelationStatus {
   final String apiCode;
   final String label;
 
-  static RelationStatus fromApi(String? value) => RelationStatus.values
-      .firstWhere((e) => e.apiCode == value?.toUpperCase(),
-          orElse: () => RelationStatus.enAttente);
+  static RelationStatus fromApi(String? value) =>
+      RelationStatus.values.firstWhere(
+        (e) => e.apiCode == value?.toUpperCase(),
+        orElse: () => RelationStatus.enAttente,
+      );
 }
 
 class RelationContact {
@@ -17,12 +19,18 @@ class RelationContact {
   final String? telephone;
   final String? email;
 
-  factory RelationContact.fromJson(Map<String, dynamic> json) => RelationContact(
-        telephone: (json['telephone'] ?? json['phone'])?.toString(),
-        email: json['email']?.toString(),
+  factory RelationContact.fromJson(Map<String, dynamic> json) =>
+      RelationContact(
+        telephone:
+            (json['destinataireTelephone'] ??
+                    json['telephone'] ??
+                    json['phone'])
+                ?.toString(),
+        email: (json['destinataireEmail'] ?? json['email'])?.toString(),
       );
 
-  bool get isEmpty => (telephone == null || telephone!.isEmpty) &&
+  bool get isEmpty =>
+      (telephone == null || telephone!.isEmpty) &&
       (email == null || email!.isEmpty);
 }
 
@@ -68,8 +76,8 @@ class MiseEnRelation {
     final rawContact = json['contact'];
     final contact = status == RelationStatus.acceptee
         ? (rawContact is Map
-            ? RelationContact.fromJson(Map<String, dynamic>.from(rawContact))
-            : RelationContact.fromJson(json))
+              ? RelationContact.fromJson(Map<String, dynamic>.from(rawContact))
+              : RelationContact.fromJson(json))
         : null;
     return MiseEnRelation(
       id: (json['id'] ?? '').toString(),
@@ -78,14 +86,14 @@ class MiseEnRelation {
       status: status,
       message: (json['message'] ?? '').toString(),
       requestedAt: date(json['dateDemande']),
-      respondedAt: json['dateReponse'] == null ? null : date(json['dateReponse']),
-      senderName: status == RelationStatus.acceptee
-          ? json['demandeurNomComplet']?.toString()
-          : null,
-      recipientName: status == RelationStatus.acceptee
-          ? json['destinataireNomComplet']?.toString()
-          : null,
-      followUpId: (json['suiviBesoinTalentId'] ?? json['SuiviBesoinTalentId'])?.toString(),
+      respondedAt: json['dateReponse'] == null
+          ? null
+          : date(json['dateReponse']),
+      // Le nom de l'organisation est public ; le talent reste un pseudonyme (« Profil-… ») jusqu'à son accord.
+      senderName: json['demandeurNomComplet']?.toString(),
+      recipientName: json['destinataireNomComplet']?.toString(),
+      followUpId: (json['suiviBesoinTalentId'] ?? json['SuiviBesoinTalentId'])
+          ?.toString(),
       contact: contact?.isEmpty == true ? null : contact,
     );
   }

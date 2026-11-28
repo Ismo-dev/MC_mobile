@@ -3,10 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mlc_mobile/app/router/app_shell.dart';
 import 'package:mlc_mobile/app/router/routes.dart';
-import 'package:mlc_mobile/core/errors/app_failure.dart';
 import 'package:mlc_mobile/core/security/jwt_utils.dart';
 import 'package:mlc_mobile/core/security/session.dart';
 import 'package:mlc_mobile/core/widgets/state_views.dart';
+import 'package:mlc_mobile/features/agent/presentation/agent_providers.dart';
 import 'package:mlc_mobile/features/features.dart';
 import 'package:mlc_mobile/features/tests/domain/test_numerique_models.dart';
 
@@ -15,8 +15,18 @@ import 'package:mlc_mobile/features/tests/domain/test_numerique_models.dart';
 /// Ordre important : les routes statiques (/x/ajouter) doivent précéder les routes à paramètre (/x/:id).
 /// Rôles autorisés pour une adresse réservée, ou null si elle est ouverte à tout compte connecté.
 Set<String>? _rolesRequis(String loc) {
-  if (loc == '/admin' || loc.startsWith('/admin/')) return const {'ADMIN', 'SUPER_ADMIN'};
-  if (loc == '/centre-admin' || loc.startsWith('/centre-admin/')) return const {'CENTRE_ADMIN'};
+  if (loc == '/admin' || loc.startsWith('/admin/')) {
+    return const {'ADMIN', 'SUPER_ADMIN'};
+  }
+  if (loc == '/centre-admin' || loc.startsWith('/centre-admin/')) {
+    return const {'CENTRE_ADMIN'};
+  }
+  if (loc == '/organisation' || loc.startsWith('/organisation/')) {
+    return const {'ORGANISATION'};
+  }
+  if (loc == '/agent' || loc.startsWith('/agent/')) {
+    return const {'AGENT_TERRAIN'};
+  }
   return null;
 }
 
@@ -43,19 +53,35 @@ final routerProvider = Provider<GoRouter>((ref) {
       // (le serveur refuse de toute façon ; ici on évite l'écran d'erreur).
       final roles = _rolesRequis(loc);
       if (roles != null) {
-        final role = JwtUtils.role(await ref.read(tokenStorageProvider).readAccess());
+        final role = JwtUtils.role(
+          await ref.read(tokenStorageProvider).readAccess(),
+        );
         if (role == null || !roles.contains(role)) return AppRoutes.home;
       }
       return null;
     },
     errorBuilder: (context, state) => Scaffold(
-      appBar: AppBar(title: const Text('Page introuvable')),
-      body: const ErrorView(error: NotFoundFailure()),
+      body: SafeArea(
+        child: EmptyView(
+          icon: Icons.explore_off_outlined,
+          title: 'Page introuvable',
+          message: 'Ce lien ne mène nulle part. Il a peut-être été déplacé.',
+          actionLabel: 'Retour à l’accueil',
+          onAction: () => context.go(AppRoutes.home),
+        ),
+      ),
     ),
     routes: [
       GoRoute(path: AppRoutes.splash, builder: (c, s) => const SplashScreen()),
       GoRoute(path: AppRoutes.login, builder: (c, s) => const LoginScreen()),
-      GoRoute(path: AppRoutes.verify, builder: (c, s) => const VerifyOtpScreen()),
+      GoRoute(
+        path: AppRoutes.verify,
+        builder: (c, s) => const VerifyOtpScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.activation,
+        builder: (c, s) => const ActivationScreen(),
+      ),
       GoRoute(
         path: AppRoutes.register,
         builder: (c, s) => const RegisterScreen(),
@@ -68,15 +94,29 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state, child) => AppShell(child: child),
         routes: [
           GoRoute(path: '/home', builder: (c, s) => const HomeScreen()),
-          GoRoute(path: '/evaluateur', builder: (c, s) => const EvaluateurScreen()),
-          GoRoute(path: '/centre-admin/evaluateurs', builder: (c, s) => const CentreAdminEvaluateursScreen()),
+          GoRoute(
+            path: '/evaluateur',
+            builder: (c, s) => const EvaluateurScreen(),
+          ),
+          GoRoute(
+            path: '/centre-admin/evaluateurs',
+            builder: (c, s) => const CentreAdminEvaluateursScreen(),
+          ),
           GoRoute(
             path: '/passeport',
             builder: (c, s) => const PassportScreen(),
           ),
           GoRoute(
+            path: '/opportunites',
+            builder: (c, s) => const OpportunitesListScreen(),
+          ),
+          GoRoute(
             path: '/talents',
             builder: (c, s) => const TalentsSearchScreen(),
+          ),
+          GoRoute(
+            path: '/organisation/besoins',
+            builder: (c, s) => const BesoinsScreen(),
           ),
           GoRoute(
             path: '/notifications',
@@ -111,10 +151,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/passeport/disponibilite',
         builder: (c, s) => const AvailabilityScreen(),
       ),
-      GoRoute(
-        path: '/passeport/cv',
-        builder: (c, s) => const CvScreen(),
-      ),
+      GoRoute(path: '/passeport/cv', builder: (c, s) => const CvScreen()),
       GoRoute(
         path: '/competences/ajouter',
         builder: (c, s) => const AddCompetenceScreen(),
@@ -212,9 +249,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/admin/opportunites',
-        builder: (c, s) => AdminRouteGuard(
-          child: const AdminOpportunitiesScreen(),
-        ),
+        builder: (c, s) =>
+            AdminRouteGuard(child: const AdminOpportunitiesScreen()),
       ),
       GoRoute(
         path: '/admin/tests',
@@ -222,15 +258,13 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/admin/validations',
-        builder: (c, s) => AdminRouteGuard(
-          child: const AdminValidationsScreen(),
-        ),
+        builder: (c, s) =>
+            AdminRouteGuard(child: const AdminValidationsScreen()),
       ),
       GoRoute(
         path: '/admin/organisations',
-        builder: (c, s) => AdminRouteGuard(
-          child: const AdminOrganizationsScreen(),
-        ),
+        builder: (c, s) =>
+            AdminRouteGuard(child: const AdminOrganizationsScreen()),
       ),
       GoRoute(
         path: '/admin/utilisateurs',
@@ -247,10 +281,6 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/relations/:id',
         builder: (c, s) => RelationDetailScreen(id: s.pathParameters['id']),
-      ),
-      GoRoute(
-        path: '/opportunites',
-        builder: (c, s) => const OpportunitesListScreen(),
       ),
       GoRoute(
         path: '/opportunites/:id',
@@ -283,6 +313,40 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/parametres/conditions',
         builder: (c, s) => const TermsScreen(),
+      ),
+      // Espace organisation : « nouveau » avant « :id » (sinon « nouveau » serait lu comme un identifiant).
+      GoRoute(
+        path: '/organisation/besoins/nouveau',
+        builder: (c, s) => const BesoinFormScreen(),
+      ),
+      GoRoute(
+        path: '/organisation/besoins/:id',
+        builder: (c, s) => BesoinDetailScreen(id: s.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: '/organisation/besoins/:id/modifier',
+        builder: (c, s) => BesoinFormScreen(besoinId: s.pathParameters['id']),
+      ),
+      GoRoute(
+        path: '/organisation/profil',
+        builder: (c, s) => const OrganisationProfilScreen(),
+      ),
+      GoRoute(
+        path: '/organisation/profil/modifier',
+        builder: (c, s) => const OrganisationProfilFormScreen(),
+      ),
+      GoRoute(
+        path: '/organisation/documents',
+        builder: (c, s) => const OrganisationDocumentsScreen(),
+      ),
+      // Espace agent de terrain ; `extra` : inscription de la session dont le code reste à saisir.
+      GoRoute(
+        path: '/agent/inscription',
+        builder: (c, s) => InscriptionAssisteeScreen(
+          reprise: s.extra is InscriptionDuJour
+              ? s.extra! as InscriptionDuJour
+              : null,
+        ),
       ),
     ],
   );

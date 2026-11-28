@@ -1,30 +1,32 @@
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:mlc_mobile/core/network/dio_provider.dart';
+import 'package:mlc_mobile/app/theme/app_colors.dart';
+import 'package:mlc_mobile/app/theme/app_tokens.dart';
+import 'package:mlc_mobile/core/errors/app_failure.dart';
+import 'package:mlc_mobile/features/centre_admin/presentation/centre_admin_providers.dart';
+import 'package:mlc_mobile/core/utils/snackbars.dart';
+import 'package:mlc_mobile/core/widgets/app_avatar.dart';
+import 'package:mlc_mobile/core/widgets/app_button.dart';
+import 'package:mlc_mobile/core/widgets/app_card.dart';
+import 'package:mlc_mobile/core/widgets/app_icons.dart';
+import 'package:mlc_mobile/core/widgets/app_page.dart';
+import 'package:mlc_mobile/core/widgets/app_text_field.dart';
+import 'package:mlc_mobile/core/widgets/choice_sheet_field.dart';
+import 'package:mlc_mobile/core/widgets/section_header.dart';
+import 'package:mlc_mobile/core/widgets/state_views.dart';
+import 'package:mlc_mobile/features/centre_admin/data/centre_admin_repository.dart';
 
+/// Administration du centre : désigner des évaluateurs et suspendre ou rétablir leur agrément.
 class CentreAdminEvaluateursScreen extends ConsumerStatefulWidget {
   const CentreAdminEvaluateursScreen({super.key});
-
   @override
-  ConsumerState<CentreAdminEvaluateursScreen> createState() => _CentreAdminEvaluateursScreenState();
+  ConsumerState<CentreAdminEvaluateursScreen> createState() => _State();
 }
 
-class _CentreAdminEvaluateursScreenState extends ConsumerState<CentreAdminEvaluateursScreen> {
-  bool _loading = true;
-  bool _saving = false;
-  String? _error;
-  Map<String, dynamic>? _centre;
-  List<Map<String, dynamic>> _citoyens = [];
-  List<Map<String, dynamic>> _evaluateurs = [];
-  String? _citoyenId;
+class _State extends ConsumerState<CentreAdminEvaluateursScreen> {
+  CandidatEvaluateur? _choisi;
   final _specialite = TextEditingController();
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
+  bool _envoi = false;
 
   @override
   void dispose() {
@@ -32,117 +34,140 @@ class _CentreAdminEvaluateursScreenState extends ConsumerState<CentreAdminEvalua
     super.dispose();
   }
 
-  List<Map<String, dynamic>> _maps(dynamic data) => data is List
-      ? data.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
-      : [];
-
-  Future<void> _load() async {
-    setState(() { _loading = true; _error = null; });
-    try {
-      final dio = ref.read(dioProvider);
-      final centreResponse = await dio.get('/api/v1/centre-admin/mon-centre');
-      final citoyensResponse = await dio.get('/api/v1/centre-admin/citoyens');
-      final evaluateursResponse = await dio.get('/api/v1/centre-admin/evaluateurs');
-      _centre = Map<String, dynamic>.from(centreResponse.data as Map);
-      _citoyens = _maps(citoyensResponse.data);
-      _evaluateurs = _maps(evaluateursResponse.data);
-      final already = _evaluateurs.map((e) => e['citoyenId']?.toString()).toSet();
-      final available = _citoyens.where((c) => !already.contains(c['id']?.toString())).toList();
-      if (_citoyenId != null && !available.any((c) => c['id']?.toString() == _citoyenId)) {
-        _citoyenId = null;
-      }
-    } on DioException catch (e) {
-      _error = e.response?.data is Map
-          ? (e.response?.data['message']?.toString() ?? 'Chargement impossible.')
-          : 'Connexion au serveur impossible.';
-    } catch (_) {
-      _error = 'Une erreur est survenue pendant le chargement du centre.';
-    }
-    if (mounted) setState(() => _loading = false);
-  }
-
   Future<void> _designer() async {
-    if (_citoyenId == null || _saving) return;
-    setState(() => _saving = true);
+    final c = _choisi;
+    if (c == null) return;
+    setState(() => _envoi = true);
     try {
-      await ref.read(dioProvider).post('/api/v1/centre-admin/evaluateurs', data: {
-        'citoyenId': _citoyenId,
-        'specialite': _specialite.text.trim().isEmpty ? null : _specialite.text.trim(),
-      });
-      if (!mounted) return;
+      await ref
+          .read(centreAdminRepositoryProvider)
+          .designer(c.id, specialite: _specialite.text);
       _specialite.clear();
-      setState(() => _citoyenId = null);
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Évaluateur désigné. Son rôle Citoyen est conservé.')));
-      await _load();
-    } on DioException catch (e) {
-      if (!mounted) return;
-      final message = e.response?.data is Map ? e.response?.data['message']?.toString() : null;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message ?? 'Désignation impossible.')));
+      setState(() => _choisi = null);
+      ref.invalidate(espaceCentreProvider);
+      if (mounted) {
+        showSuccess(context, '${c.nomComplet} est désigné évaluateur.');
+      }
+    } on AppFailure catch (e) {
+      if (mounted) showError(context, e.message);
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted) setState(() => _envoi = false);
     }
   }
 
-  Future<void> _setActive(Map<String, dynamic> evaluator, bool active) async {
-    final id = evaluator['citoyenId']?.toString();
-    if (id == null) return;
+  Future<void> _activer(EvaluateurDuCentre e, bool actif) async {
     try {
-      await ref.read(dioProvider).patch('/api/v1/centre-admin/evaluateurs/$id/activation', data: {'actif': active});
-      await _load();
-    } on DioException catch (e) {
-      if (!mounted) return;
-      final message = e.response?.data is Map ? e.response?.data['message']?.toString() : null;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message ?? 'Modification impossible.')));
+      await ref.read(centreAdminRepositoryProvider).activer(e.citoyenId, actif);
+      ref.invalidate(espaceCentreProvider);
+    } on AppFailure catch (err) {
+      if (mounted) showError(context, err.message);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Gestion des évaluateurs')),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : _error != null
-              ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Text(_error!, textAlign: TextAlign.center), const SizedBox(height: 12),
-                  FilledButton(onPressed: _load, child: const Text('Réessayer')),
-                ])))
-              : RefreshIndicator(onRefresh: _load, child: ListView(padding: const EdgeInsets.all(16), children: [
-                  Card(child: ListTile(leading: const Icon(Icons.school_outlined), title: Text(_centre?['nom']?.toString() ?? 'Mon centre'), subtitle: const Text('Désignez et gérez les évaluateurs agréés de votre centre.'))),
-                  const SizedBox(height: 16),
-                  Text('Désigner un citoyen', style: Theme.of(context).textTheme.titleLarge),
-                  const SizedBox(height: 8),
-                  if (_citoyens.where((c) => !_evaluateurs.any((e) => e['citoyenId']?.toString() == c['id']?.toString())).isEmpty)
-                    const Text('Aucun autre citoyen disponible pour une nouvelle désignation.')
-                  else ...[
-                    DropdownButtonFormField<String>(
-                      initialValue: _citoyenId,
-                      isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'Citoyen à désigner'),
-                      items: _citoyens.where((c) => !_evaluateurs.any((e) => e['citoyenId']?.toString() == c['id']?.toString())).map((c) => DropdownMenuItem<String>(
-                        value: c['id']?.toString(), child: Text('${c['prenom'] ?? ''} ${c['nom'] ?? ''}'.trim(), overflow: TextOverflow.ellipsis),
-                      )).where((item) => item.value != null).toList(),
-                      onChanged: _saving ? null : (value) => setState(() => _citoyenId = value),
+    final espace = ref.watch(espaceCentreProvider);
+    final text = Theme.of(context).textTheme;
+    return espace.when(
+      loading: () =>
+          Scaffold(appBar: AppBar(), body: const LoadingView(lines: 3)),
+      error: (e, _) => Scaffold(
+        appBar: AppBar(),
+        body: ErrorView(
+          error: e,
+          onRetry: () => ref.invalidate(espaceCentreProvider),
+        ),
+      ),
+      data: (centre) => AppPage(
+        title: centre.nom,
+        subtitle: 'Évaluateurs du centre',
+        onRefresh: () async => ref.refresh(espaceCentreProvider.future),
+        slivers: [
+          SliverBody(
+            children: [
+              AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text('Désigner un évaluateur', style: text.titleMedium),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Il garde son compte citoyen et pourra évaluer les demandes adressées au centre.',
+                      style: text.bodySmall?.copyWith(color: AppColors.muted),
                     ),
-                    const SizedBox(height: 8),
-                    TextField(controller: _specialite, decoration: const InputDecoration(labelText: 'Spécialité (ex. mécanique, électricité)', border: OutlineInputBorder()), maxLength: 200),
-                    const SizedBox(height: 8),
-                    FilledButton.icon(onPressed: _saving || _citoyenId == null ? null : _designer,
-                      icon: _saving ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.person_add_alt_1),
-                      label: const Text('Désigner comme évaluateur')),
+                    const SizedBox(height: AppSpace.md),
+                    if (centre.candidats.isEmpty)
+                      Text(
+                        'Aucun autre citoyen disponible pour une désignation.',
+                        style: text.bodyMedium,
+                      )
+                    else ...[
+                      ChoiceSheetField<CandidatEvaluateur>(
+                        label: 'Citoyen',
+                        options: centre.candidats,
+                        labelOf: (c) => c.nomComplet,
+                        selected: _choisi,
+                        onChanged: (c) => setState(() => _choisi = c),
+                      ),
+                      const SizedBox(height: AppSpace.sm),
+                      AppTextField(
+                        label: 'Spécialité (facultatif)',
+                        hint: 'ex. mécanique, électricité',
+                        controller: _specialite,
+                        maxLength: 200,
+                      ),
+                      AppButton(
+                        label: 'Désigner',
+                        icon: Icons.person_add_alt_1_outlined,
+                        isLoading: _envoi,
+                        onPressed: _choisi == null ? null : _designer,
+                      ),
+                    ],
                   ],
-                  const SizedBox(height: 24),
-                  Text('Évaluateurs du centre (${_evaluateurs.length})', style: Theme.of(context).textTheme.titleLarge),
-                  const SizedBox(height: 8),
-                  if (_evaluateurs.isEmpty) const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('Aucun évaluateur n’a encore été désigné.'))),
-                  ..._evaluateurs.map((e) => Card(child: SwitchListTile(
-                    value: e['actif'] == true,
-                    onChanged: (value) => _setActive(e, value),
-                    secondary: const Icon(Icons.verified_user_outlined),
-                    title: Text('${e['prenomCitoyen'] ?? ''} ${e['nomCitoyen'] ?? ''}'.trim()),
-                    subtitle: Text('${e['specialite']?.toString().trim().isNotEmpty == true ? e['specialite'] : 'Spécialité non précisée'} · ${e['actif'] == true ? 'Agrément actif' : 'Agrément suspendu'}'),
-                  ))),
-                ])),
+                ),
+              ),
+              SectionHeader(
+                title: 'Évaluateurs (${centre.evaluateurs.length})',
+              ),
+              if (centre.evaluateurs.isEmpty)
+                const EmptyView(
+                  icon: AppIcons.validations,
+                  message: 'Aucun évaluateur n’a encore été désigné.',
+                )
+              else
+                for (final e in centre.evaluateurs)
+                  AppCard(
+                    child: Row(
+                      children: [
+                        AppAvatar(name: e.nomComplet, size: 44),
+                        const SizedBox(width: AppSpace.sm),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(e.nomComplet, style: text.titleSmall),
+                              Text(
+                                '${e.specialite ?? 'Spécialité non précisée'} · ${e.actif ? 'Agrément actif' : 'Agrément suspendu'}',
+                                style: text.bodySmall?.copyWith(
+                                  color: e.actif
+                                      ? AppColors.muted
+                                      : AppColors.error,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Switch(
+                          value: e.actif,
+                          onChanged: (v) => _activer(e, v),
+                        ),
+                      ],
+                    ),
+                  ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
